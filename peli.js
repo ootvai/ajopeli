@@ -6,6 +6,7 @@ import { teeTormays } from './tormays.js';
 import { lataaPuut } from './puut.js';
 import { lataaKuski } from './kuski.js';
 import { teeAanet } from './aanet.js';
+import { teeTarkkuus } from './tarkkuus.js';
 import { lataaKoti } from './koti.js';
 import { teeAsetukset } from './asetukset.js';
 import { teePutki } from './putki.js';
@@ -52,8 +53,9 @@ addEventListener('keydown', e => { if (e.code !== 'Escape' || e.repeat) return; 
 valikko = teeAsetukset({ alkuun: () => alkuun(), auto: (n, v) => { if (v !== undefined) t[n] = v; return !!t[n]; },
   auki() { alas.clear(); for (const k in nappi) nappi[k] = 0; vapaaKatse = false; if (lukossa()) document.exitPointerLock(); merkitse(); }, kiinni(napista) { aanet.lopeta(); ed = performance.now(); if (napista && !kosketus) lukitse(true); },
   muuttui: (a, n, valmis) => { saada(a); if (n === 'paukut' && valmis) aanet.pauke(1); if (n === 'aani') aanet.moottoriksi(a.aani).then(() => { if (valikko.nakyy) aanet.nayte(); }); else if (!n) aanet.moottoriksi(a.aani); }, kuuntele: () => aanet.nayte() });
+const tarkkuus = teeTarkkuus({ yla: Math.min(2.4, devicePixelRatio), aseta: v => { r.setPixelRatio(v); koko(); } });
 function saada(a) { AS = a; const k = v => (v / 100) ** 1.5; aanet.saada({ kaikki: k(a.kaikki) * 1.1, moottori: k(a.moottori), turbo: k(a.turbo), paukut: k(a.paukut), renkaat: k(a.renkaat) }); t.manuaali = a.manuaali; document.body.classList.toggle('manuaali', a.manuaali); $('ohje').hidden = !a.ohje; $('fps').hidden = !a.fps;
-  r.setPixelRatio(Math.min(devicePixelRatio, a.kuva === 'kevyt' ? .8 : a.kuva === 'paras' ? 2 : kosketus ? 1.4 : 1.5)); if (aurinko.castShadow !== a.varjot) aurinko.castShadow = a.varjot; koko(); }
+  r.setPixelRatio(Math.min(devicePixelRatio, a.kuva === 'kevyt' ? .8 : a.kuva === 'paras' ? 2 : kosketus ? tarkkuus.arvo : 1.5)); if (aurinko.castShadow !== a.varjot) aurinko.castShadow = a.varjot; koko(); }
 $('valikkonappi').onclick = () => valikko.auki();
 const alas = new Set(), nappi = { vasen: 0, oikea: 0, kaasu: 0, jarru: 0, kasi: 0 }, vaihdaKamera = () => kamera = (kamera + 1) % 3, vaihdettu = n => { if (!jalan && t.manuaali) vaihda(t, n); }, manuaaliin = () => { if (!jalan) valikko.aseta('manuaali', !AS.manuaali); }, vaihdeTeksti = () => t.parkissa ? 'P' : t.vaihde < 0 ? 'R' : (t.manuaali ? 'M' : 'D') + t.vaihde, driftiin = () => { if (jalan) return; t.drift = !t.drift; };
 // ---- autosta ulos ja takaisin
@@ -150,17 +152,18 @@ function piirraKoti(dt) {
   musta = Math.max(0, musta - dt * 2.2); $('musta').style.opacity = Math.min(1, musta * 1.4); $('ovi').classList.remove('nakyy'); $('oviohje').textContent = '';
   aanet.paivita({ rpm: t.rpm, kaasu: 0, nopeus: 0, sisalla: true, etaisyys: 9 }); r.render(koti.sc, kam);
 }
-function koko() { r.setSize(innerWidth, innerHeight, false); kam.aspect = innerWidth / innerHeight; kam.updateProjectionMatrix(); } addEventListener('resize', koko); koko();
+function koko() { r.setSize(innerWidth, innerHeight, false); kam.aspect = innerWidth / innerHeight; kam.updateProjectionMatrix(); } addEventListener('resize', koko); koko(); addEventListener('orientationchange', () => { for (const m of [100, 400, 1000]) setTimeout(koko, m); }); // iPhone ilmoittaa uuden koon myöhässä
 let ed = performance.now(), vara = 0; const H = 1 / 120;
 // fysiikka askeltaa 120 kertaa sekunnissa, näyttö omaan tahtiinsa: kuvaan piirretään kahden viimeisen askeleen välitila, muuten liike nykii
 const LUVUT = ['x', 'y', 'z', 'nousu', 'kallistus', 'pyora', 'ohjaus', 'vx', 'vy']; const kuvaTila = o => { const q = {}; for (const n of LUVUT) if (o[n] !== undefined) q[n] = o[n]; q.suunta = o.suunta; return q; };
 function valiin(o, e, a) { const nyt = kuvaTila(o); if (!e || Math.hypot(nyt.x - e.x, nyt.z - e.z) > 2) return nyt; for (const n in nyt) if (e[n] !== undefined) o[n] = n === 'suunta' ? e[n] + Math.atan2(Math.sin(nyt[n] - e[n]), Math.cos(nyt[n] - e[n])) * a : e[n] + (nyt[n] - e[n]) * a; return nyt; }
 let edKuski = null, fpsN = 0, fpsT = 0;
 function silmukka(n) {
-  requestAnimationFrame(silmukka); const dt = Math.max(0, Math.min(.1, (n - ed) / 1000)); ed = n; lueOhjain(dt); fpsN++; if (n - fpsT > 500) { if (AS.fps) $('fps').textContent = Math.round(fpsN * 1000 / (n - fpsT)) + ' kuvaa/s'; fpsN = 0; fpsT = n; }
+  requestAnimationFrame(silmukka); const dt = Math.max(0, Math.min(.1, (n - ed) / 1000)); ed = n; lueOhjain(dt); fpsN++; if (kosketus && AS.kuva === 'normaali' && !valikko.nakyy && !document.hidden) tarkkuus.kuva(dt); if (n - fpsT > 500) { if (AS.fps) $('fps').textContent = Math.round(fpsN * 1000 / (n - fpsT)) + ' kuvaa/s, tarkkuus ' + r.getPixelRatio().toFixed(1); fpsN = 0; fpsT = n; }
   if (valikko.nakyy) { piirra(1e-4); return; } vara += dt; while (vara >= H) { edellinen = kuvaTila(t); edKuski = kuvaTila(kuski.tila); simuloi(H); vara -= H; }
   const auto_ = t, a = valiin(t, edellinen, vara / H), b = jalan ? valiin(kuski.tila, edKuski, vara / H) : null; piirra(dt || H); if (t === auto_) Object.assign(t, a); if (b) Object.assign(kuski.tila, b);
 }
 { const o = pihaovi(); koti.kuvaa(r, sc, v1.set(o.x + Math.sin(o.suunta) * (RATA ? 0 : 5), maa(o.x, o.z) + 1.5, o.z + Math.cos(o.suunta) * (RATA ? 0 : 5)), o.suunta, RATA ? .3 : 5, k => puut.paivita({ position: k.position, getWorldDirection: q => q.set(0, 0, 0) })); } if (!/[?&]auto/.test(location.search)) kotiin(false);
-saada(valikko.arvot); aanet.moottoriksi(AS.aani); { const p = document.createElement('p'); p.id = 'aanitila'; document.querySelector('#valikko > *').append(p); setInterval(() => { if (valikko.nakyy) p.textContent = 'Äänet: ' + aanet.kuvaus; }, 400); } $('lataus').remove(); requestAnimationFrame(silmukka);
+saada(valikko.arvot); aanet.moottoriksi(AS.aani); { const p = document.createElement('p'); p.id = 'aanitila'; document.querySelector('#valikko > *').append(p); if (kosketus) document.querySelector('#valikko > *').append($('tekija')); // puhelimella peukalo osuisi linkkeihin kesken ajon
+  setInterval(() => { if (valikko.nakyy) p.textContent = 'Äänet: ' + aanet.kuvaus; }, 400); } $('lataus').remove(); requestAnimationFrame(silmukka);
 window.peli = { valikko, saada, get asetukset() { return AS; }, get katseTila() { return [lukossa(), vapaaKatse, peliVirhe]; }, kat, katso, sim(s, sek) { pakko = s; for (let i = 0; i < sek * 120; i++) simuloi(H); pakko = null; }, koti, kotiin, pihalle, get sisalla() { return sisalla; }, puut, get tila() { return t; }, kuski, aanet, tormays, maasto, ulos, sisaan, get jalan() { return jalan; }, r, sc, kam, auto, rata, putki, kamera: k => kamera = k, aja(s, sek) { pakko = s; for (let i = 0; i < sek * 120; i++) simuloi(H); pakko = null; for (let i = 0; i < 40; i++) piirra(1 / 30); } };
