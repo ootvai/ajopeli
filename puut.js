@@ -59,7 +59,7 @@ export async function lataaPuut({ lahi = 40, keski = 85, kauko = 900, kevyt = fa
         if (i < 2) M.compose(P.set(p.x, p.y, p.z), Q.setFromAxisAngle(Y, p.k), K.setScalar(p.s)); else M.makeScale(r.T.leveys * p.s, r.T.korkeus * p.s, 1).setPosition(p.x, p.y, p.z);
         for (const o of r.lod[i]) { o.setMatrixAt(n[i], M); o.setColorAt(n[i], p.c); } n[i]++;
       }
-      r.lod.forEach((l, i) => l.forEach(o => { o.count = n[i]; o.visible = n[i] > 0; o.instanceMatrix.needsUpdate = true; o.instanceColor.needsUpdate = true; }));
+      r.lod.forEach((l, i) => l.forEach(o => { o.count = n[i]; o.visible = n[i] > 0; for (const [a, k] of [[o.instanceMatrix, 16], [o.instanceColor, 3]]) { a.clearUpdateRanges(); if (n[i]) a.addUpdateRange(0, n[i] * k); a.needsUpdate = true; } /* vain käytössä oleva osa näytönohjaimelle */ }));
     }
   }
   return { istuta, paivita, lajit: Object.fromEntries(Object.entries(tiedot.lajit).map(([k, v]) => [k, v.korkeus])) };
