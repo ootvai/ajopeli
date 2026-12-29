@@ -5,6 +5,7 @@ export const NIMET = { kaveri: 'Pate', mina: 'Sinä', poliisi: 'Poliisi' };
 export const PUHELU = [K('Missä sä oot? Me alotettiin jo.'), M('Joo joo, oon just lähössä.'), K('Sä sanoit noin varttitunti sitten.'), K('Ota se pwo-purkki mukaan ja anna mulle siitä pari skuuppia.'), M('Joo joo, mä otan sen mukaan.'), K('Äläkä jää Joken grillille syömään.'), K('Ja vauhtia nyt!')];
 export const TOLPPA = 'Tohonki tolppaan tuli vanne peruutettua, voi saatana.'; // katoksen tolpan vieressä
 export const KAUPPA = 'Vittu, se kassanmuija on kuuma.'; // ruokakaupan ohi ajaessa
+export const LINNEA = 'Tästä kun kääntyis, pääsis Linnealle...'; // risteyksessä, surullisena
 export const TAULU = 'Ei vittu mikä possu.'; // kotona tauluja katsoessa
 export const JUNA = ['Kai mä sit vaan...', '...rupeen kulkemaan junalla.']; // loppukohtaus radan vieressä: ennen junaa ja junan jälkeen
 export const VIESTIT = [[180, 'Lämppärit tehty. Missä oot?'], [620, 'Penkki on vapaa.'], [860, 'Penkki oli vapaa.'], [1130, 'Ootko sä edes lähteny?']]; // [matka m, viesti]
@@ -18,5 +19,5 @@ export const pysaytys = o => [
   { valinnat: [['Pwo:ta. Otatko skuupin?', [P('En. Mutta tää selittää aika paljon.')]], ['Mummolle proteiinia.', [P('Mummolla on kova treeniohjelma.')]]] },
   P('Ajokortti ja rekisteriote, kiitos.'), M('Meneekö multa nyt kortti?'), P('Sitä en päätä minä. Tää menee käräjille.'), M('Ehtiikö sitä ennen salille?'), K('Älä sano, että sä jäit Joken grillille.')];
 export const kaikki = () => { // jokainen repliikki kerran, puhujittain
-  const L = [...PUHELU, M(TOLPPA), M(KAUPPA), M(TAULU), ...JUNA.map(M), ...VIESTIT.map(v => K(v[1]))], lisaa = o => { for (const r of pysaytys(o)) if (r.valinnat) for (const [t, v] of r.valinnat) L.push(M(t), ...v); else L.push(r); };
+  const L = [...PUHELU, M(TOLPPA), M(KAUPPA), M(TAULU), M(LINNEA), ...JUNA.map(M), ...VIESTIT.map(v => K(v[1]))], lisaa = o => { for (const r of pysaytys(o)) if (r.valinnat) for (const [t, v] of r.valinnat) L.push(M(t), ...v); else L.push(r); };
   lisaa({ kolari: true, nopeus: 65, rajoitus: 40 }); for (let v = 75; v < 210; v += 10) lisaa({ nopeus: v, rajoitus: 50 }); lisaa({ nopeus: 65, rajoitus: 30 }); return [...new Map(L.map(r => [r.k + '|' + r.t, r])).values()]; };
