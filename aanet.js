@@ -4,7 +4,7 @@ import { PUHEET } from './puheet.js';
 const raja = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export function teeAanet() {
   const taso = { kaikki: 1, moottori: 1, turbo: 1, paukut: 1, renkaat: 1 }, ryhma = {}, POHJA = { moottori: 1.65, turbo: 2, paukut: 3.4, renkaat: 1 }; // ryhmien keskinäinen tasapaino mittausten mukaan
-  let k = null, mestari, suodin, moottori, T = null, P = {}, silm = {}, pankki = null, laji = 'a', kaynnissa = false, hiljaa = false, valmis = false, odottaa = false, viimeIsku = 0, liekki = null, esitys = null;
+  let k = null, mestari, tausta, puheTaso,  suodin, moottori, T = null, P = {}, silm = {}, pankki = null, laji = 'a', kaynnissa = false, hiljaa = false, valmis = false, odottaa = false, viimeIsku = 0, liekki = null, esitys = null;
   let ahto = 0, kuorma = 0, edKaasu = 0, edVaihde = 1, edAika = 0, korkea = -9, vahtiPauke = -9, sisallaNyt = false, vaimNyt = 1, paukkuja = 0;
   const vahv = (v, minne) => { const g = k.createGain(); g.gain.value = v; if (minne) g.connect(minne); return g; };
   // Yksi rikkinäinen tai katkennut lataus ei saa mykistää kaikkea: yritetään kahdesti, sitten tyhjä ääni.
@@ -30,18 +30,18 @@ export function teeAanet() {
     ulos.gain.setTargetAtTime(1, alku, .05); if (vanha) { vanha.ulos.gain.setTargetAtTime(0, alku, .05); setTimeout(() => { for (const o of vanha.L) o.s.stop(); vanha.ulos.disconnect(); }, 600); }
   }
   // iPhone päästää nollille säädettyjä silmukoita läpi, joten sammuneen auton äänet irrotetaan kokonaan
-  let kytketty = false, sammui = 0; const kytke = p => { if (!k || p === kytketty) return; kytketty = p; for (const n in ryhma) if (p) ryhma[n].connect(mestari); else ryhma[n].disconnect(); };
+  let kytketty = false, sammui = 0; const kytke = p => { if (!k || p === kytketty) return; kytketty = p; for (const n in ryhma) if (p) ryhma[n].connect(tausta); else ryhma[n].disconnect(); };
   const huippu = () => { const d = new Float32Array(1024); mittari.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)).toFixed(2); };
   async function heraa() {
     if (k) { avaa(); return; }
-    istunto(); k = new (window.AudioContext || window.webkitAudioContext)(); avaa(); mestari = vahv(hiljaa ? 0 : taso.kaikki); const kato = k.createDynamicsCompressor(); kato.threshold.value = -12; kato.ratio.value = 5; kato.attack.value = .004; kato.release.value = .16; mestari.connect(kato).connect(k.destination); mittari = k.createAnalyser(); mittari.fftSize = 1024; kato.connect(mittari); if (jonossa && performance.now() - jonossa.a < 1200) puhe(jonossa.avain);
+    istunto(); k = new (window.AudioContext || window.webkitAudioContext)(); avaa(); mestari = vahv(hiljaa ? 0 : taso.kaikki); tausta = vahv(1, mestari); { const c = puheTaso = k.createDynamicsCompressor(); c.threshold.value = -26; c.ratio.value = 4; c.attack.value = .005; c.release.value = .18; c.connect(vahv(1.15, mestari)); } /* muut äänet väistävät puhetta */ const kato = k.createDynamicsCompressor(); kato.threshold.value = -12; kato.ratio.value = 5; kato.attack.value = .004; kato.release.value = .16; mestari.connect(kato).connect(k.destination); mittari = k.createAnalyser(); mittari.fftSize = 1024; kato.connect(mittari); if (jonossa && performance.now() - jonossa.a < 1200) puhe(jonossa.avain);
     for (const n in ryhma0) ryhma[n] = vahv(taso[n] * POHJA[n]); // kytketään vasta kun auto käynnistyy
     suodin = k.createBiquadFilter(); suodin.type = 'lowpass'; suodin.frequency.value = 3000; suodin.Q.value = .5; suodin.connect(ryhma.moottori); moottori = vahv(0, suodin);
     T = await fetch('./aanet/moottori/tiedot.json').then(r => r.json()); await Promise.all([lataaPankki(laji), ...NIMET.map(async n => { P[n] = await hae(n + '.wav'); })]);
     for (const n of SILMUKAT) { const s = k.createBufferSource(), g = vahv(0, n === 'suhina' || n === 'vihellys' ? ryhma.turbo : ryhma.renkaat); s.buffer = P[n]; s.loop = true; s.connect(g); s.start(); silm[n] = { s, g }; }
     valmis = true; if (odottaa) { odottaa = false; kaynnista(); }
   }
-  const ryhma0 = POHJA, kerran = (n, v = 1, viive = 0, tahti = 1, minne = mestari) => { if (!valmis) return; const s = k.createBufferSource(), g = k.createGain(); s.buffer = P[n]; s.playbackRate.value = tahti; g.gain.value = v; s.connect(g).connect(minne); s.start(k.currentTime + viive); };
+  const ryhma0 = POHJA, kerran = (n, v = 1, viive = 0, tahti = 1, minne = tausta) => { if (!valmis) return; const s = k.createBufferSource(), g = k.createGain(); s.buffer = P[n]; s.playbackRate.value = tahti; g.gain.value = v; s.connect(g).connect(minne); s.start(k.currentTime + viive); };
   // paukku: sama nauhoitus kahteen kertaan, toinen hidastettuna, jolloin iskussa on myös jyrähdys. Liekki välähtää samalla hetkellä
   const pauke = (v = 1, viive = 0) => { if (!valmis) return; if (!kytketty) { kytke(true); sammui = k.currentTime; } paukkuja++; const n = PAUKUT[Math.random() * PAUKUT.length | 0], r = .74 + Math.random() * .22, s = (sisallaNyt ? .5 : 1) * vaimNyt * v; kerran(n, .8 * s, viive, r, ryhma.paukut); kerran(n, .9 * s, viive, r * .45, ryhma.paukut); if (liekki && taso.paukut > 0) setTimeout(() => liekki(v), viive * 1000); };
   function kaynnista() { if (kaynnissa) return; if (!valmis) { odottaa = true; return; } kaynnissa = true; kytke(true); kerran('kaynnistys', .55, 0, 1, ryhma.moottori); moottori.gain.cancelScheduledValues(k.currentTime); moottori.gain.setValueAtTime(0, k.currentTime); moottori.gain.setTargetAtTime(1, k.currentTime + 1.1, .45); }
@@ -77,20 +77,20 @@ export function teeAanet() {
   // poliisin sireeni: silmukka on kytkettynä vain soidessaan. Etäisyys vaimentaa, lähestyminen nostaa säveltä
   let sir = null, sirMatka = null; function sireeni(soi, matka = 0, sisalla = false, dt = 0) {
     if (!valmis) return; if (!soi) { if (sir) { const o = sir; sir = null; sirMatka = null; o.g.gain.setTargetAtTime(0, k.currentTime, .08); setTimeout(() => { o.s.stop(); o.g.disconnect(); }, 500); } return; }
-    if (!sir) { const s = k.createBufferSource(), g = vahv(0, mestari), f = k.createBiquadFilter(); s.buffer = P.sireeni; s.loop = true; f.type = 'lowpass'; s.connect(f).connect(g); s.start(); sir = { s, g, f }; }
+    if (!sir) { const s = k.createBufferSource(), g = vahv(0, tausta), f = k.createBiquadFilter(); s.buffer = P.sireeni; s.loop = true; f.type = 'lowpass'; s.connect(f).connect(g); s.start(); sir = { s, g, f }; }
     const v = dt > .001 && sirMatka !== null ? raja((matka - sirMatka) / dt, -45, 45) : 0; sirMatka = matka; sir.g.gain.setTargetAtTime((sisalla ? .4 : .75) / (1 + (matka / 38) ** 1.6), k.currentTime, .08); sir.f.frequency.setTargetAtTime((sisalla ? 1800 : 9000) / (1 + matka / 160), k.currentTime, .1); if (dt > .001) sir.s.playbackRate.setTargetAtTime(343 / (343 + v), k.currentTime, .15);
   }
   // Repliikit haetaan valmiiksi jo ennen ensimmäistä painallusta, muuten puhelun alku jäisi kuulumatta. Kaveri kuuluu puhelimesta
   const puheet = {}; let puhuu = null, puheNro = 0, puhuttu = 0, jonossa = null; for (const [n] of Object.values(PUHEET)) puheet[n] = fetch(`./aanet/puhe/${n}.mp3`).then(v => { if (!v.ok) throw new Error(v.status); return v.arrayBuffer(); }).catch(e => { viat.push(n + ' ' + e.message); return null; });
   async function puhe(avain) {
-    const nro = ++puheNro; if (puhuu) { const o = puhuu; puhuu = null; o.g.gain.setTargetAtTime(0, k.currentTime, .02); setTimeout(() => { try { o.s.stop(); } catch {} o.g.disconnect(); }, 150); } const n = PUHEET[avain]?.[0]; jonossa = null; if (!n) return; if (!k) { jonossa = { avain, a: performance.now() }; return; } // puhelin avaa äänet vasta kun sormi nousee
+    const nro = ++puheNro; if (puhuu) { const o = puhuu; puhuu = null; o.g.gain.setTargetAtTime(0, k.currentTime, .02); setTimeout(() => { try { o.s.stop(); } catch {} o.g.disconnect(); }, 150); } const n = PUHEET[avain]?.[0]; jonossa = null; if (!n) { if (k) tausta.gain.setTargetAtTime(1, k.currentTime, .25); return; } if (!k) { jonossa = { avain, a: performance.now() }; return; } // puhelin avaa äänet vasta kun sormi nousee
     const alku = performance.now(); try { const d = await puheet[n]; if (!d) return; const b = d instanceof AudioBuffer ? d : await (puheet[n] = k.decodeAudioData(d)); if (nro !== puheNro || performance.now() - alku > 1500) return;
-      const s = k.createBufferSource(), g = vahv(1.5, mestari); s.buffer = b; if (avain.startsWith('kaveri')) { const a = k.createBiquadFilter(), y = k.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 380; y.type = 'lowpass'; y.frequency.value = 3300; g.gain.value = 1.9; s.connect(a).connect(y).connect(g); } else s.connect(g);
-      s.onended = () => { g.disconnect(); if (puhuu?.s === s) puhuu = null; }; s.start(); puhuu = { s, g, avain }; puhuttu++; } catch (e) { viat.push(n + ' ' + (e?.message || e)); } }
+      const s = k.createBufferSource(), g = vahv(1.7, puheTaso); s.buffer = b; if (avain.startsWith('kaveri')) { const a = k.createBiquadFilter(), y = k.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 380; y.type = 'lowpass'; y.frequency.value = 3300; g.gain.value = 3.4; s.connect(a).connect(y).connect(g); } else s.connect(g);
+      s.onended = () => { g.disconnect(); if (puhuu?.s === s) { puhuu = null; tausta.gain.setTargetAtTime(1, k.currentTime, .25); } }; tausta.gain.setTargetAtTime(.34, k.currentTime, .06); s.start(); puhuu = { s, g, avain }; puhuttu++; } catch (e) { viat.push(n + ' ' + (e?.message || e)); } }
   // ohi ajava juna: nauhoitus kulkee kohtauksen kellon mukana. Juna on nauhalla kohdalla 14,3 s, kohtauksessa 22,5 s
   let jun = null, junaData = null; function juna(a, sisalla = false) {
     if (!valmis) return; junaData ||= hae('juna.mp3').then(b => { junaData.b = b; }); const o = a == null ? -1 : a - 8.2, b = junaData.b; if (jun && (o < 0 || Math.abs(k.currentTime - jun.alku - o) > .5)) { const v = jun; jun = null; v.g.gain.setTargetAtTime(0, k.currentTime, .12); setTimeout(() => { v.s.stop(); v.g.disconnect(); }, 700); }
-    if (!jun && b && o >= 0 && o < b.duration - .1) { const s = k.createBufferSource(), f = k.createBiquadFilter(), g = vahv(1, mestari); f.type = 'lowpass'; f.frequency.value = 12000; s.buffer = b; s.connect(f).connect(g); s.start(0, o); jun = { s, f, g, alku: k.currentTime - o }; } if (jun) jun.f.frequency.setTargetAtTime(sisalla ? 1500 : 12000, k.currentTime, .08);
+    if (!jun && b && o >= 0 && o < b.duration - .1) { const s = k.createBufferSource(), f = k.createBiquadFilter(), g = vahv(1, tausta); f.type = 'lowpass'; f.frequency.value = 12000; s.buffer = b; s.connect(f).connect(g); s.start(0, o); jun = { s, f, g, alku: k.currentTime - o }; } if (jun) jun.f.frequency.setTargetAtTime(sisalla ? 1500 : 12000, k.currentTime, .08);
   }
   return { sireeni, juna, puhe, get konteksti() { return k; }, get ulos() { return mestari; }, heraa, kaynnista, sammuta, pauke, nayte, lopeta, set liekki(f) { liekki = f; }, get ahto() { return ahto; },
     moottoriksi(l) { if (l === laji) return Promise.resolve(); if (!T) { laji = l; return Promise.resolve(); } return lataaPankki(l); },
