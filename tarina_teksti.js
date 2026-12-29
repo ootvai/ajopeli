@@ -2,8 +2,11 @@
 // Jokaisella repliikillä on ääni: muutoksen jälkeen node puhe/lista.mjs ja python puhe/tee.py
 const K = t => ({ k: 'kaveri', t }), M = t => ({ k: 'mina', t }), P = t => ({ k: 'poliisi', t });
 export const NIMET = { kaveri: 'Pate', mina: 'Sinä', poliisi: 'Poliisi' };
-export const PUHELU = [K('Missä sä oot? Me alotettiin jo.'), M('Joo joo, oon just lähössä.'), K('Sä sanoit noin varttitunti sitten.'), K('Tuo se pwo-purkki tänne salille, niin saat siitä pari skuppia.'), M('Joo joo, mä otan sen mukaan.'), K('Äläkä jää Joken grillille syömään.'), K('Ja vauhtia nyt!')];
-export const TOLPPA = 'Tohonki tuli peruutettua, voi saatana.'; // katoksen tolpan vieressä
+export const PUHELU = [K('Missä sä oot? Me alotettiin jo.'), M('Joo joo, oon just lähössä.'), K('Sä sanoit noin varttitunti sitten.'), K('Ota se pwo-purkki mukaan ja anna mulle siitä pari skuuppia.'), M('Joo joo, mä otan sen mukaan.'), K('Äläkä jää Joken grillille syömään.'), K('Ja vauhtia nyt!')];
+export const TOLPPA = 'Tohonki tolppaan tuli vanne peruutettua, voi saatana.'; // katoksen tolpan vieressä
+export const KAUPPA = 'Vittu, se kassanmuija on kuuma.'; // ruokakaupan ohi ajaessa
+export const TAULU = 'Ei vittu mikä possu.'; // kotona tauluja katsoessa
+export const JUNA = ['Kai mä sit vaan...', '...rupeen kulkemaan junalla.']; // loppukohtaus radan vieressä: ennen junaa ja junan jälkeen
 export const VIESTIT = [[180, 'Lämppärit tehty. Missä oot?'], [620, 'Penkki on vapaa.'], [860, 'Penkki oli vapaa.'], [1130, 'Ootko sä edes lähteny?']]; // [matka m, viesti]
 const kymmenet = v => Math.max(60, Math.min(200, Math.floor((v - 1) / 10) * 10)); // poliisi pyöristää alaspäin, tarkka lukema on lopputekstissä
 export const pysaytys = o => [
@@ -12,8 +15,8 @@ export const pysaytys = o => [
   P(`Mittari näytti yli ${kymmenet(o.nopeus)}.`), P(`Rajoitus on ${o.rajoitus}.`), P(o.nopeus < 130 ? 'Yks ajo tästä Joken grillin ohi just noin sataaneljääkymppiä, et ollu edes päivän nopein.' : 'Tää on Jokelantie eikä mikään moottorirata.'),
   { valinnat: [['Tää on diesel, ei tää kulje.', [P('Kyllä se kulki.')]], ['Se oli alamäki.', [P('Jokelassa ei oo alamäkiä.')]]] },
   P('Mitä tossa purkissa on?'),
-  { valinnat: [['Pwo:ta. Otatko skupin?', [P('En. Mutta tää selittää aika paljon.')]], ['Mummolle proteiinia.', [P('Mummolla on kova treeniohjelma.')]]] },
+  { valinnat: [['Pwo:ta. Otatko skuupin?', [P('En. Mutta tää selittää aika paljon.')]], ['Mummolle proteiinia.', [P('Mummolla on kova treeniohjelma.')]]] },
   P('Ajokortti ja rekisteriote, kiitos.'), M('Meneekö multa nyt kortti?'), P('Sitä en päätä minä. Tää menee käräjille.'), M('Ehtiikö sitä ennen salille?'), K('Älä sano, että sä jäit Joken grillille.')];
 export const kaikki = () => { // jokainen repliikki kerran, puhujittain
-  const L = [...PUHELU, M(TOLPPA), ...VIESTIT.map(v => K(v[1]))], lisaa = o => { for (const r of pysaytys(o)) if (r.valinnat) for (const [t, v] of r.valinnat) L.push(M(t), ...v); else L.push(r); };
+  const L = [...PUHELU, M(TOLPPA), M(KAUPPA), M(TAULU), ...JUNA.map(M), ...VIESTIT.map(v => K(v[1]))], lisaa = o => { for (const r of pysaytys(o)) if (r.valinnat) for (const [t, v] of r.valinnat) L.push(M(t), ...v); else L.push(r); };
   lisaa({ kolari: true, nopeus: 65, rajoitus: 40 }); for (let v = 75; v < 210; v += 10) lisaa({ nopeus: v, rajoitus: 50 }); lisaa({ nopeus: 65, rajoitus: 30 }); return [...new Map(L.map(r => [r.k + '|' + r.t, r])).values()]; };

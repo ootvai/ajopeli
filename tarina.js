@@ -1,32 +1,33 @@
 // Tarinan kulku ilman kuvaa ja ääntä, testattavissa Nodessa (testit/tarina.mjs). Piirto: tarina_kuva.js, repliikit: tarina_teksti.js
-// vaihe: soi -> puhelu -> kamat -> katos -> ajo -> perassa -> pysaytys -> loppu, tai vapaa (ei tarinaa)
-import { NIMET, PUHELU, VIESTIT, TOLPPA, pysaytys } from './tarina_teksti.js'; import { PUHEET } from './puheet.js';
+// vaihe: soi -> puhelu -> kamat -> katos -> ajo -> perassa -> pysaytys -> juna -> loppu, tai vapaa (ei tarinaa)
+import { teeTormays } from './tormays.js'; import { NIMET, PUHELU, VIESTIT, TOLPPA, KAUPPA, TAULU, JUNA, pysaytys } from './tarina_teksti.js'; import { PUHEET } from './puheet.js';
 import { tolppa } from './jokela_piha.js';
 const ero = a => Math.atan2(Math.sin(a), Math.cos(a)), raja = (x, a, b) => Math.max(a, Math.min(b, x));
 export const KEITTIO = { x: 1.55, z: 5.35, suunta: Math.PI }, TAVARAT = { purkki: { x: .42, z: 5.55, nimi: 'purkki' }, kassi: { x: 2.3, z: 3.38, nimi: 'salikassi' } };
 export const KAISTA = 2, SUORA = [1120, 2185], YLI = 20; // Jokelantien osuus reitillä metreinä; ylitys km/h, josta poliisi lähtee perään
-export function teeTarina({ rata, tapahtuma = () => {} }) {
+export const TAULUT = { x: 5.45, z: 0 }; // kodin taulut, seinä z = 0
+export function teeTarina({ taulupuhe = false, rata, tapahtuma = () => {} }) {
   const R = rata.reitti || [], y = (x, z, v = 0) => rata.korkeus ? rata.korkeus(x, z, v + .5) : 0;
   const kohta = (s, sivu = 0) => { let a = 1, b = R.length - 1; while (a < b) { const m = (a + b) >> 1; if (R[m].s < s) a = m + 1; else b = m; } const p = R[a - 1], q = R[a], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, t = raja((s - p.s) / (q.s - p.s || 1), 0, 1), dx = (q.x - p.x) / l, dz = (q.z - p.z) / l; return { x: p.x + (q.x - p.x) * t - dz * sivu, z: p.z + (q.z - p.z) * t + dx * sivu, suunta: Math.atan2(-dx, -dz) }; };
   // risteykset, joista reitti kääntyy: [matka, suunta] (1 = vasemmalle)
   const kaannokset = []; { for (let s = 30; s < rata.pituus - 6; s += 4) { const d = ero(kohta(Math.min(rata.pituus, s + 14)).suunta - kohta(s - 14).suunta); if (Math.abs(d) > .8) { const e = kaannokset.at(-1); if (e && s - e.s < 30) { if (Math.abs(d) > Math.abs(e.d)) { e.s = s; e.d = d; } } else kaannokset.push({ s, d }); } } }
-  let vaihe = 'vapaa', aika = 0, myohassa = 8, mukana = {}, jono = [], rivi = null, riviAika = 0, sen = null, valinta = null, viestit = [], viesti = null, huom = null, pisin = 0, yliAika = 0, seis = 0, tulos = null, mitattu = null, jalki = [], jalkiN = 0, vihje = '', nuoli = null, kolari = false, nappi = '', vAika = 0, paikka = null, laskuri = 0, mutina = null, tolpalla = false;
+  let vaihe = 'vapaa', aika = 0, myohassa = 8, mukana = {}, jono = [], rivi = null, riviAika = 0, sen = null, valinta = null, viestit = [], viesti = null, huom = null, pisin = 0, yliAika = 0, seis = 0, tulos = null, mitattu = null, jalki = [], jalkiN = 0, vihje = '', nuoli = null, kolari = false, nappi = '', vAika = 0, paikka = null, laskuri = 0, mutina = null, tolpalla = false, kaupalla = false, taululla = false, tielle = null, kohtaus = null, tormays = null;
   const p = { nakyy: false, tila: 'poissa', x: 0, y: 0, z: 0, suunta: 0, v: 0, ohjaus: 0, pyora: 0, s: 0, pillit: false, nousu: 0, ohi: false, vali: 0 }, up = { nakyy: false, x: 0, y: 0, z: 0, suunta: 0, v: 0, polku: [], perilla: false };
   const siirry = v => { vaihe = v; vAika = 0; tapahtuma('vaihe', v); };
   const sano = t => { huom = { t, a: 3 }; };
   function puhu(L, valmis) { jono = [...L]; sen = valmis; seuraava(); }
   function seuraava() { rivi = null; if (!jono.length) { const f = sen; sen = null; f?.(); return; } const o = jono.shift(); if (o.valinnat) valinta = o.valinnat; else { rivi = { nimi: NIMET[o.k], puhuja: o.k, teksti: o.t }; riviAika = kesto(o.k, o.t); tapahtuma('puhe', o.k + '|' + o.t); } }
   const kesto = (k, t) => { const a = PUHEET[k + '|' + t]?.[1]; return a ? Math.max(1.3, a + .45) : 1.3 + t.length * .055; };
-  const poliisiPois = () => { Object.assign(p, { nakyy: false, tila: 'poissa', v: 0, ohjaus: 0, pillit: false, ohi: false }); Object.assign(up, { nakyy: false, perilla: false, polku: [], v: 0 }); jalki = []; jalkiN = 0; paikka = null; yliAika = seis = 0; };
-  const tyhjaa = () => { tapahtuma('puhe', null); jono = []; rivi = valinta = sen = viesti = huom = nuoli = null; vihje = nappi = ''; };
+  const poliisiPois = () => { Object.assign(p, { nakyy: false, tila: 'poissa', v: 0, ohjaus: 0, pillit: false, ohi: false }); Object.assign(up, { nakyy: false, perilla: false, polku: [], v: 0 }); jalki = []; jalkiN = 0; paikka = tielle = null; yliAika = seis = 0; };
+  const tyhjaa = () => { tapahtuma('puhe', null); jono = []; rivi = valinta = sen = viesti = huom = nuoli = null; vihje = nappi = ''; kohtaus = null; };
   function aloita() { tyhjaa(); poliisiPois(); aika = 0; myohassa = 8; mukana = {}; viestit = VIESTIT.map(v => [...v]); pisin = 0; tulos = mitattu = null; kolari = false; siirry('soi'); }
   function vapaa() { tyhjaa(); poliisiPois(); tulos = mitattu = null;  siirry('vapaa'); }
   // auto takaisin katokseen kesken ajon: poliisi unohtuu, viestit jatkuvat siitä mihin jäätiin
   function autoAlkuun() { if (vaihe === 'ajo' || vaihe === 'perassa') { poliisiPois(); mitattu = null; pisin = 0; if (vaihe === 'perassa') siirry('ajo'); } }
   // ---- toimintonappi (F, puhelimessa sama nappi kuin autoon nouseminen)
-  let lahella = null; const toiminto = () => rivi ? 'Jatka' : vaihe === 'soi' ? 'Vastaa' : vaihe === 'kamat' && lahella ? 'Ota ' + TAVARAT[lahella].nimi : '';
+  let lahella = null, junaLoppu = false; const toiminto = () => vaihe === 'juna' ? (vAika > 2 ? 'Ohita' : '') : rivi ? 'Jatka' : vaihe === 'soi' ? 'Vastaa' : vaihe === 'kamat' && lahella ? 'Ota ' + TAVARAT[lahella].nimi : '';
   function toimi() {
-    if (valinta) return true; if (rivi) { seuraava(); return true; }
+    if (vaihe === 'juna') { if (vAika > 2) junaLoppu = true; return true; } if (valinta) return true; if (rivi) { seuraava(); return true; }
     if (vaihe === 'soi') { tapahtuma('vastaa'); siirry('puhelu'); puhu(PUHELU, () => { tapahtuma('puhelu_loppui'); siirry('kamat'); }); return true; }
     if (vaihe === 'kamat' && lahella) { mukana[lahella] = true; tapahtuma('otettu', lahella); lahella = null; if (mukana.purkki && mukana.kassi) siirry('katos'); return true; }
     return vaihe === 'pysaytys' || vaihe === 'loppu' || vaihe === 'perassa';
@@ -55,20 +56,53 @@ export function teeTarina({ rata, tapahtuma = () => {} }) {
     for (const a of [1.42, 0, -1.42]) for (const b of [1.42, 0, -1.42]) { const dx = t.x - s * a - p.x + S * b, dz = t.z - c * a - p.z + C * b, d = Math.hypot(dx, dz) || 1e-6, yli = 1.84 - d; if (yli <= 0) continue; const nx = dx / d, nz = dz / d; t.x += nx * yli; t.z += nz * yli;
       const ex = -s * t.vx - c * t.vy + S * p.v, ez = -c * t.vx + s * t.vy + C * p.v, n = ex * nx + ez * nz; if (n >= 0) continue; const j = -n * 1.1, ns = -(nx * s + nz * c), nv = -nx * c + nz * s; t.vx += j * ns; t.vy += j * nv; if (-n > 1) { const oma = (s * t.vx + c * t.vy) * nx + (c * t.vx - s * t.vy) * nz; if (oma > 1) { if (!kolari) sano('Osuit poliisiautoon.'); kolari = true; } tapahtuma('isku', -n); } p.v *= .6; }
   }
+  // ---- pysäytyksessä poliisi ajaa aina pelaajan auton taakse: haetaan ajettava reitti esteiden välistä (eteen tai pakilla, kääntösäde 5,5 m)
+  function taakse(t) {
+    tormays ||= teeTormays(rata); const S = Math.sin(t.suunta), C = Math.cos(t.suunta), KU = Math.PI / 12, eteen = (x, z) => -(x - t.x) * S - (z - t.z) * C, vasen = (x, z) => -(x - t.x) * C + (z - t.z) * S, gx = t.x + S * 10, gz = t.z + C * 10;
+    const vapaa_ = (x, z, a) => { const s = Math.sin(a), c = Math.cos(a); for (const k of [1.42, 0, -1.42]) { const u = x - s * k, w = z - c * k; if (tormays.osuma(u, w, 1.02)) return false; for (const j of [1.42, 0, -1.42]) if (Math.hypot(u - t.x + S * j, w - t.z + C * j) < 2.3) return false; } return true; };
+    const hyva = o => { const e = eteen(o.x, o.z), v = Math.abs(vasen(o.x, o.z)), k = Math.abs(ero(o.a - t.suunta)); return e < -8.3 && e > -12.5 && v < .8 && k < .2 ? 2 : e < -7 && e > -17 && v < 3 && k < .7 ? 1 : 0; };
+    const pino = [], lisaa = o => { let i = pino.push(o) - 1; while (i) { const j = (i - 1) >> 1; if (pino[j].f <= o.f) break; pino[i] = pino[j]; i = j; } pino[i] = o; }, ota = () => { const o = pino[0], q = pino.pop(); if (pino.length) { let i = 0; for (;;) { let j = 2 * i + 1; if (j >= pino.length) break; if (j + 1 < pino.length && pino[j + 1].f < pino[j].f) j++; if (pino[j].f >= q.f) break; pino[i] = pino[j]; i = j; } pino[i] = q; } return o; };
+    const kayty = new Set(), avain = o => Math.round(o.x / .7) + ',' + Math.round(o.z / .7) + ',' + ((Math.round(o.a / KU) % 24) + 24) % 24, arvio = o => 1.2 * Math.hypot(o.x - gx, o.z - gz) + Math.abs(ero(o.a - t.suunta)); let vara = null, n = 0; const alku = { x: p.x, z: p.z, a: p.suunta, d: 1, k: 0, g: 0, isa: null }; alku.f = arvio(alku); lisaa(alku);
+    const ulos = o => { const R = []; for (; o; o = o.isa) R.push(o); return { R: R.reverse(), i: 0 }; };
+    while (pino.length && n++ < 30000) { const o = ota(), av = avain(o); if (kayty.has(av)) continue; kayty.add(av); const h = hyva(o); if (h === 2) return ulos(o); if (h && !vara) vara = o;
+      for (const d of [1, -1]) for (const k of [0, 1, -1]) { const a = o.a + k * d * .5 / 5.5, q = { x: o.x - Math.sin(a) * d, z: o.z - Math.cos(a) * d, a: o.a + k * d / 5.5, d, k, isa: o }; if (Math.hypot(q.x - t.x, q.z - t.z) > 60 || kayty.has(avain(q)) || !vapaa_(q.x, q.z, q.a)) continue; q.g = o.g + (d < 0 ? 1.7 : 1) + (o.isa && d !== o.d ? 5 : 0) + Math.abs(k - o.k) * .2; q.f = q.g + arvio(q); lisaa(q); } }
+    if (vara) return ulos(vara); // ei reittiä: leikataan suoraan lähimpään vapaaseen paikkaan auton takana
+    for (const v of [0, 1.5, -1.5, 3, -3]) for (const e of [9, 11, 8, 13]) { const x = t.x + S * e - C * v, z = t.z + C * e + S * v; if (vapaa_(x, z, t.suunta)) { Object.assign(p, { x, z, suunta: t.suunta, y: y(x, z, t.y) }); maahan(0); tapahtuma('leikkaus'); return { R: [], i: 0 }; } } return { R: [], i: 0 };
+  }
+  function reitilla(dt) { // false = perillä
+    const { R } = tielle, n = R.length - 1; if (tielle.i >= n) { p.v = 0; p.ohjaus += raja(-p.ohjaus, -dt, dt); return false; } let i = Math.floor(tielle.i), loppu_ = i + 1; const d = R[i + 1].d; while (loppu_ < n && R[loppu_ + 1].d === d) loppu_++;
+    const tahto = Math.min(d > 0 ? 4.6 : 2.4, Math.sqrt(.15 + 4 * (loppu_ - tielle.i))); p.v += raja(tahto * d - p.v, -4 * dt, 4 * dt); if (p.v * d <= 0) return true; tielle.i = Math.min(loppu_, tielle.i + Math.abs(p.v) * dt); if (loppu_ - tielle.i < .01) { tielle.i = loppu_; p.v = 0; }
+    i = Math.min(n - 1, Math.floor(tielle.i)); const a = R[i], b = R[i + 1], f = tielle.i - i; p.x = a.x + (b.x - a.x) * f; p.z = a.z + (b.z - a.z) * f; p.suunta = ero(a.a + (b.a - a.a) * f); p.ohjaus += raja(b.k * .49 - p.ohjaus, -1.6 * dt, 1.6 * dt); p.pyora += p.v * dt / .4; maahan(dt); return true;
+  }
+  // ---- loppukohtaus: auto ajaa itse radan viereen ja juna tulee vastaan. Matkat metreinä rataa pitkin
+  let raide = null; const PAIKKA = { x: -354.3, z: -1606.5, sivu: 12.7 };
+  function rataa(d, sivu = 0) { // paikka radalla, sivu = metriä radasta auton puolelle
+    if (!raide) { const L = rata.raiteet, ed = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < .3; let k = L.reduce((a, b) => { const m = q => Math.min(...q.map(o => Math.hypot(o.x - PAIKKA.x, o.z - PAIKKA.z) + Math.max(0, 0))); return m(b) < m(a) ? b : a; }), P = [...k]; const e = L.find(q => q !== k && ed(q.at(-1), P[0])); if (e) P = [...e.slice(0, -1), ...P]; let s = 0; raide = P.map((o, i) => ({ ...o, s: s += i ? Math.hypot(o.x - P[i - 1].x, o.z - P[i - 1].z) : 0 })); raide.kohta = raide.reduce((a, b) => Math.hypot(b.x - PAIKKA.x, b.z - PAIKKA.z) < Math.hypot(a.x - PAIKKA.x, a.z - PAIKKA.z) ? b : a).s; }
+    const s = raide.kohta + d; let i = 1; while (i < raide.length - 1 && raide[i].s < s) i++; const a = raide[i - 1], b = raide[i], l = b.s - a.s, f = (s - a.s) / l, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l; return { x: a.x + (b.x - a.x) * f - uz * sivu, z: a.z + (b.z - a.z) * f + ux * sivu, y: a.y + (b.y - a.y) * f, suunta: Math.atan2(-ux, -uz) };
+  }
+  const AJO = 52, VAUHTI = 9, HID = 2.2, JARRU = (AJO - VAUHTI * VAUHTI / 2 / HID) / VAUHTI, SEIS = JARRU + VAUHTI / HID, JV = 28, JOHI = 22.5; // juna on auton kohdalla hetkellä JOHI
+  function junalla(dt, t) {
+    vihje = ''; const a = vAika, uusi = !kohtaus; if (uusi) { poliisiPois(); kohtaus = { a: 0, juna: 999, vauhti: 0, puhuttu: 0 }; }
+    const jj = Math.max(0, Math.min(a, SEIS) - JARRU), v = a < JARRU ? VAUHTI : Math.max(0, VAUHTI - HID * jj), q = rataa(-AJO + Math.min(a, JARRU) * VAUHTI + VAUHTI * jj - HID * jj * jj / 2, PAIKKA.sivu); Object.assign(t, { x: q.x, z: q.z, suunta: q.suunta, vx: v, vy: 0, kulma: 0, vaihde: v > 5 ? 2 : 1, parkissa: v < .05 }); kohtaus.a = a; kohtaus.vauhti = v; kohtaus.juna = (JOHI - a) * JV; if (uusi) { t.y = y(t.x, t.z, 1); tapahtuma('leikkaus'); tapahtuma('kohtaus'); }
+    JUNA.forEach((r, i) => { if (kohtaus.puhuttu === i && a > [15.2, 29][i]) { kohtaus.puhuttu++; rivi = { nimi: NIMET.mina, puhuja: 'mina', teksti: r }; riviAika = kesto('mina', r) + .3; tapahtuma('puhe', 'mina|' + r); } });
+    if (junaLoppu || a > 33.4) { const e = rataa(0, PAIKKA.sivu); Object.assign(t, { x: e.x, z: e.z, suunta: e.suunta, vx: 0, parkissa: true }); if (junaLoppu) tapahtuma('leikkaus'); loppu('karajat'); }
+  }
   // ---- poliisi kävelee autoltaan kuskin ikkunalle
   const autosta = (a, sivu, eteen) => { const s = Math.sin(a.suunta), c = Math.cos(a.suunta); return { x: a.x - c * sivu - s * eteen, z: a.z + s * sivu - c * eteen }; };
   function poliisiUlos(t) { const a = autosta(p, 1.35, .1); Object.assign(up, { nakyy: true, perilla: false, x: a.x, z: a.z, suunta: p.suunta, v: 0, polku: [autosta(p, 1.55, 2.6), ...kierto(t), autosta(t, 1.45, -.02)] }); up.y = y(up.x, up.z, t.y); tapahtuma('ovi'); }
   function kierto(t) { // kumman pään kautta kuskin puolelle, jos poliisi tulee auton oikealta puolelta tai edestä
     const dx = p.x - t.x, dz = p.z - t.z, s = Math.sin(t.suunta), c = Math.cos(t.suunta), paa = -dx * s - dz * c > 0 ? 2.9 : -2.9, vas = -dx * c + dz * s; return [...(vas < -1 ? [autosta(t, -1.65, paa)] : []), autosta(t, 1.65, paa)]; }
   function kavele(t, dt) {
-    const k = up.polku[0]; if (!k) { up.v = 0; const w = Math.atan2(up.x - t.x, up.z - t.z); up.suunta += ero(w - up.suunta) * Math.min(1, dt * 5); if (!up.perilla) { up.perilla = true; puhu(pysaytys({ ...mitattu, kolari }), () => loppu('karajat')); } return; }
+    const k = up.polku[0]; if (!k) { up.v = 0; const w = Math.atan2(up.x - t.x, up.z - t.z); up.suunta += ero(w - up.suunta) * Math.min(1, dt * 5); if (!up.perilla) { up.perilla = true; puhu(pysaytys({ ...mitattu, kolari }), () => { tyhjaa(); p.pillit = false; junaLoppu = false; siirry('juna'); }); } return; }
     const dx = k.x - up.x, dz = k.z - up.z, d = Math.hypot(dx, dz); if (d < .12) { up.polku.shift(); return; } up.v = 1.45; up.suunta += ero(Math.atan2(-dx, -dz) - up.suunta) * Math.min(1, dt * 8); up.x += dx / d * Math.min(d, up.v * dt); up.z += dz / d * Math.min(d, up.v * dt); up.y = y(up.x, up.z, up.y);
   }
   function loppu(laji) { tyhjaa(); p.pillit = false; tulos = { laji, myohassa: Math.floor(myohassa), ...(mitattu || {}), kolari }; siirry('loppu'); tapahtuma('loppu', laji); }
   // ---- joka askel. o: { sisalla, jalan, kx, kz } kävelijän paikka; t = auton tila
   function paivita(dt, t, o) {
     { // katoksen tolpan vieressä muistuu vanha peruutus mieleen, joka kerta kun tolpalle tulee
-      const d = o.jalan && !o.sisalla && rata.koti ? Math.hypot(o.kx - tolppa.x, o.kz - tolppa.z) : 99; if (d > 3) tolpalla = false; else if (d < 1.7 && !tolpalla && !rivi && !valinta) { tolpalla = true; mutina = { nimi: NIMET.mina, puhuja: 'mina', teksti: TOLPPA, a: kesto('mina', TOLPPA) + .6 }; tapahtuma('puhe', 'mina|' + TOLPPA); } if (mutina && (mutina.a -= dt) < 0) mutina = null; }
+      const d = o.jalan && !o.sisalla && rata.koti ? Math.hypot(o.kx - tolppa.x, o.kz - tolppa.z) : 99; if (d > 3) tolpalla = false; else if (d < 1.7 && !tolpalla && !rivi && !valinta) { tolpalla = true; mutina = { nimi: NIMET.mina, puhuja: 'mina', teksti: TOLPPA, a: kesto('mina', TOLPPA) + .6 }; tapahtuma('puhe', 'mina|' + TOLPPA); } if (mutina && (mutina.a -= dt) < 0) mutina = null;
+      const e = o.sisalla ? Math.hypot(o.kx - TAULUT.x, o.kz - TAULUT.z) : 99, katsoo = e < 3 && Math.abs(ero(Math.atan2(o.kx - TAULUT.x, o.kz - TAULUT.z) - (o.katse ?? 9))) < .55; if (e > 3.8) taululla = false; else if (taulupuhe && katsoo && !taululla && !rivi && !valinta && !mutina && vaihe !== 'soi' && vaihe !== 'puhelu') { taululla = true; mutina = { nimi: NIMET.mina, puhuja: 'mina', teksti: TAULU, a: kesto('mina', TAULU) + .6 }; tapahtuma('puhe', 'mina|' + TAULU); }
+      const k = !o.jalan && !o.sisalla && rata.kauppa ? Math.hypot(t.x - rata.kauppa.x, t.z - rata.kauppa.z) : 999; if (k > 120) kaupalla = false; else if (k < rata.kauppa.r && !kaupalla && !rivi && !valinta && ['vapaa', 'ajo'].includes(vaihe)) { kaupalla = true; mutina = { nimi: NIMET.mina, puhuja: 'mina', teksti: KAUPPA, a: kesto('mina', KAUPPA) + .6 }; tapahtuma('puhe', 'mina|' + KAUPPA); } }
     if (vaihe === 'vapaa') return; aika += dt; vAika += dt; if (huom && (huom.a -= dt) < 0) huom = null; if (viesti && (viesti.a -= dt) < 0) viesti = null; if (rivi && (riviAika -= dt) < 0) seuraava();
     if (vaihe !== 'loppu') myohassa += dt / 25; nuoli = null;
     if (vaihe === 'soi') { vihje = 'Puhelin soi'; if ((vAika - dt) % 3.2 < dt) tapahtuma('soitto'); }
@@ -76,7 +110,8 @@ export function teeTarina({ rata, tapahtuma = () => {} }) {
     else if (vaihe === 'kamat') { lahella = null; if (o.sisalla) for (const n in TAVARAT) if (!mukana[n] && Math.hypot(TAVARAT[n].x - o.kx, TAVARAT[n].z - o.kz) < 1.25) lahella = n; vihje = 'Etsi ' + Object.keys(TAVARAT).filter(n => !mukana[n]).map(n => TAVARAT[n].nimi).join(' ja '); }
     else if (vaihe === 'katos') { vihje = o.sisalla ? 'Mene ulko-ovesta autolle' : 'Hyppää autoon'; if (!o.jalan) { siirry('ajo'); } }
     else if (vaihe === 'ajo' || vaihe === 'perassa') ajossa(dt, t, o);
-    else if (vaihe === 'pysaytys') { vihje = ''; if (!up.nakyy) { if (vAika < 11 && Math.hypot(t.x - p.x, t.z - p.z) > 11.5 && jalki.length - jalkiN > 13) perassa(t, dt); else { p.v = Math.max(0, p.v - 9 * dt); siirra(dt); if (vAika > 2.2 && !p.v) poliisiUlos(t); } } else kavele(t, dt); }
+    else if (vaihe === 'juna') junalla(dt, t);
+    else if (vaihe === 'pysaytys') { vihje = ''; if (!up.nakyy) { if (!tielle) { p.v = Math.max(0, p.v - 9 * dt); siirra(dt); if (!p.v && vAika > .3) tielle = taakse(t); } else if (!reitilla(dt) && vAika > 2.2) poliisiUlos(t); } else kavele(t, dt); }
   }
   // Joken grillin pihassa kelpaa mikä tahansa paikka
   function pihassa(t) { const g = rata.pysaytys && Math.hypot(t.x - rata.pysaytys.x, t.z - rata.pysaytys.z); if (!(g < 80)) return false; const q = rata.pinta(t.x, t.z, t.y + .5); return q === 'sorapiha' || q === 'piha_asfaltti' || (g < 30 && q !== 'ajorata'); }
@@ -86,7 +121,7 @@ export function teeTarina({ rata, tapahtuma = () => {} }) {
     else if (vaihe === 'ajo') {
       vihje = 'Aja salille'; if (!tiella && pisin > 60) vihje = 'Palaa takaisin reitille'; else if (m < pisin - 70) vihje = 'Väärä suunta, käänny ympäri';
       else { const k = kaannokset.find(q => q.s > m + 4 && q.s < SUORA[1] - 40); if (k && k.s - m < 260) { nuoli = k.d > 0 ? 'vasen' : 'oikea'; vihje = `Käänny ${k.d > 0 ? 'vasemmalle' : 'oikealle'}, ${Math.max(10, Math.round((k.s - m) / 10) * 10)} m`; } }
-      if (viestit.length && m > viestit[0][0] && m < viestit[0][0] + 200) { viesti = { nimi: NIMET.kaveri, teksti: viestit.shift()[1], a: 6 }; tapahtuma('viesti', 'kaveri|' + viesti.teksti); }
+      if (viestit.length && !mutina && m > viestit[0][0] && m < viestit[0][0] + 200) { viesti = { nimi: NIMET.kaveri, teksti: viestit.shift()[1], a: 6 }; tapahtuma('viesti', 'kaveri|' + viesti.teksti); }
     }
     { const e = jalki.at(-1); if (!e || Math.hypot(t.x - e.x, t.z - e.z) > 1) jalki.push({ x: t.x, z: t.z }); if (jalki.length > 1600) { jalki.splice(0, 400); jalkiN = Math.max(0, jalkiN - 400); } }
     if (p.tila === 'poissa' && tiella && m > SUORA[0]) vastaan(SUORA[1]);
@@ -106,7 +141,7 @@ export function teeTarina({ rata, tapahtuma = () => {} }) {
     } else if (vaihe === 'ajo' && m > SUORA[1] - 25 && p.ohi) loppu('tallessa');
     osuma(t);
   }
-  return { poliisi: p, kavelija: up, aloita, vapaa, autoAlkuun, toimi, valitse, kotieste, paivita, kaannokset, kohta,
-    get vaihe() { return vaihe; }, get kaynnissa() { return vaihe !== 'vapaa'; }, get lukossa() { return vaihe === 'pysaytys' || vaihe === 'loppu'; }, get autossaPysyy() { return vaihe === 'perassa' || vaihe === 'pysaytys' || vaihe === 'loppu'; }, get mukana() { return mukana; }, get tulos() { return tulos; }, get mitattu() { return mitattu; },
+  return { poliisi: p, kavelija: up, aloita, vapaa, autoAlkuun, testaaPysaytys(o) { aloita(); mitattu = { nopeus: 140, rajoitus: 50 }; Object.assign(p, { nakyy: true, tila: 'peraan', pillit: true, v: 0, ...o }); siirry('pysaytys'); }, toimi, valitse, kotieste, paivita, kaannokset, kohta,
+    get vaihe() { return vaihe; }, get kaynnissa() { return vaihe !== 'vapaa'; }, get kohtaus() { return kohtaus; }, rataa, get lukossa() { return vaihe === 'pysaytys' || vaihe === 'juna' || vaihe === 'loppu'; }, get autossaPysyy() { return vaihe === 'perassa' || vaihe === 'pysaytys' || vaihe === 'juna' || vaihe === 'loppu'; }, get mukana() { return mukana; }, get tulos() { return tulos; }, get mitattu() { return mitattu; },
     get ruutu() { return { vaihe, vihje, nuoli, rivi: rivi || mutina, valinta, viesti, huom: huom?.t || '', toiminto: toiminto(), myohassa: Math.floor(myohassa), tulos, mukana }; } };
 }
