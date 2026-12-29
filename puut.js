@@ -47,8 +47,8 @@ export async function lataaPuut({ lahi = 40, keski = 85, kauko = 900, kevyt = fa
     }
     viime.set(1e9, 0, 0); return ryhma;
   }
-  function paivita(kam) {
-    kam.getWorldDirection(suunta); if (viime.distanceToSquared(kam.position) < 9 && vs.dot(suunta) > .985) return;
+  function paivita(kam, taakse) { // taakse: myös selän takana olevat puut, peilejä varten
+    if (taakse) suunta.set(0, 0, 0); else kam.getWorldDirection(suunta); if (viime.distanceToSquared(kam.position) < 9 && (taakse ? vs.lengthSq() === 0 : vs.dot(suunta) > .985)) return;
     viime.copy(kam.position); vs.copy(suunta); const sx = suunta.x, sz = suunta.z, kx = kam.position.x, kz = kam.position.z;
     for (const r of ryhmat) {
       const n = [0, 0, 0];

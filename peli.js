@@ -2,6 +2,7 @@ import { katoksessa } from './jokela_piha.js';
 import * as THREE from 'three';
 import { uusiTila, askel, vaihda, AUTO } from './fysiikka.js';
 import { lataaAuto } from './auto.js';
+import { teePeilit } from './peilit.js';
 import { teeTormays } from './tormays.js';
 import { lataaPuut } from './puut.js';
 import { lataaKuski } from './kuski.js';
@@ -35,7 +36,7 @@ Object.assign(aurinko.shadow.camera, { left: -VA, right: VA, top: VA, bottom: -V
 const RATA = /[?&]rata/.test(location.search); // testirata: ?rata
 const [puut, auto, koti, M] = await Promise.all([lataaPuut(RATA ? { kevyt: kosketus } : { kevyt: kosketus, lahi: 10, keski: 26 }), lataaAuto(), lataaKoti(kosketus), import(RATA ? './rata.js' : './jokela.js')]), rata = RATA ? M.teeRata(sc, puut) : M.teeJokela(sc, puut), tormays = teeTormays(rata), maa = rata.korkeus || (() => 0);
 if (M.tekijat) $('tekija').insertAdjacentHTML('beforeend', '. Kartta: ' + M.tekijat); sc.add(auto.ryhma); auto.valot(false);
-const kuski = await lataaKuski(auto), aanet = teeAanet(), putki = teePutki(sc, auto, kosketus); aanet.liekki = v => putki.leimahda(v); sc.add(kuski.ulko); let jalan = false, musta = 0, sisalla = false;
+const kuski = await lataaKuski(auto), aanet = teeAanet(), putki = teePutki(sc, auto, kosketus), peilit = teePeilit(auto, kosketus); aanet.liekki = v => putki.leimahda(v); sc.add(kuski.ulko); let jalan = false, musta = 0, sisalla = false;
 function maasto(k) { const s = Math.sin(t.suunta), c = Math.cos(t.suunta), q = (e, o) => maa(t.x - s * e - c * o, t.z - c * e + s * o, t.y + .5), a = q(1.4, .77), b = q(1.4, -.77), d = q(-1.4, .77), e = q(-1.4, -.77);
   t.y += ((a + b + d + e) / 4 - t.y) * k; t.nousu = (t.nousu || 0) + (Math.atan((a + b - d - e) / 5.6) - (t.nousu || 0)) * k * .5; t.kallistus = (t.kallistus || 0) + (Math.atan((b + e - a - d) / 3.08) - (t.kallistus || 0)) * k * .5; }
 let AS = {}, valikko = null, t, edellinen = null, kamera = 0; const alkuun = () => { if (sisalla) return; if (jalan) sisaan(); const d = t?.dsc ?? true, df = !!t?.drift; t = uusiTila(rata.alku.x, rata.alku.z, rata.alku.suunta); edellinen = null; t.dsc = d; t.drift = df; t.manuaali = !!AS.manuaali; t.parkissa = true; t.y = maa(t.x, t.z); maasto(1); kp.set(0, 0, 0); }; const kp = new THREE.Vector3(); alkuun();
@@ -148,7 +149,7 @@ function piirra(dt) {
   aanet.paivita({ rpm: t.rpm, kaasu: pakko?.kaasu ?? syote.kaasu, nopeus: Math.hypot(t.vx, t.vy), luisto: luisto(), asfaltti: kovalla(), vaihde: t.vaihde, vaihtaa: t.vaihtoAika > 0, sisalla: !jalan && kamera === 2, etaisyys: kam.position.distanceTo(auto.ryhma.position) * .35 });
   $('nopeus').textContent = km; $('vaihde').textContent = vaihdeTeksti(); $('kierros').classList.toggle('vaihda', !!t.manuaali && t.rpm > 4300); $('raja').textContent = ra || ''; $('raja').hidden = !ra; $('mittari').classList.toggle('yli', ra > 0 && km > ra + 3); $('dsc').hidden = t.dsc && !t.drift; $('dsc').textContent = t.drift ? 'Drift, takaveto' : 'Luistonesto pois'; $('drift').classList.toggle('pohjassa', !!t.drift); $('kierros').firstChild.style.transform = `scaleX(${Math.min(1, t.rpm / AUTO.punainen)})`;
   auto.mittaristo.paivita({ kmh: Math.abs(t.vx) * 3.6, rpm: t.rpm, vaihde: vaihdeTeksti(), valot: auto.valot(), dsc: t.dsc, raja: ra }, dt, kamera === 2 || !!vapaa);
-  savu(dt); putki.paivita(dt, { kaasu: jalan ? 0 : t.vaihtoAika > 0 ? 0 : t.vaihde < 0 && !t.manuaali ? syote.jarru : pakko?.kaasu ?? syote.kaasu, rpm: t.rpm, ahto: t.sauhu = (t.sauhu || 0) + ((syote.kaasu > .4 ? 1 : 0) - (t.sauhu || 0)) * (1 - Math.exp(-dt * (syote.kaasu > .4 ? 1.1 : 3))), vauhti: t.vx, kay: !jalan && !t.parkissa, savu: AS.savu && AS.aani !== 'd' }); puut.paivita(kam); r.render(sc, kam);
+  savu(dt); putki.paivita(dt, { kaasu: jalan ? 0 : t.vaihtoAika > 0 ? 0 : t.vaihde < 0 && !t.manuaali ? syote.jarru : pakko?.kaasu ?? syote.kaasu, rpm: t.rpm, ahto: t.sauhu = (t.sauhu || 0) + ((syote.kaasu > .4 ? 1 : 0) - (t.sauhu || 0)) * (1 - Math.exp(-dt * (syote.kaasu > .4 ? 1.1 : 3))), vauhti: t.vx, kay: !jalan && !t.parkissa, savu: AS.savu && AS.aani !== 'd' }); { const p = kamera === 2 && !jalan && !vapaa; puut.paivita(kam, p); peilit.paivita(r, sc, p); } r.render(sc, kam);
 }
 function piirraKoti(dt) {
   const vapaa = window.peli?.vapaa; koti.paivita(dt, kuski.tila); kuski.paivita(dt); const n = koti.kamera(kam, kuski.tila, dt, kat.yaw, kat.pitch); kuski.nayta(n || !!vapaa); if (vapaa) { kam.position.set(...vapaa[0]); kam.lookAt(v2.set(...vapaa[1])); }
