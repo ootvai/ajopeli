@@ -14,7 +14,7 @@ import { teePutki } from './putki.js';
 import { teeKentta } from './kentta.js';
 import { teeSaato } from './saato.js';
 import { teeTarina, KEITTIO } from './tarina.js';
-import { teeTarinaKuva } from './tarina_kuva.js';
+import { teeTarinaKuva, lataaPoliisiauto } from './tarina_kuva.js';
 // Nettiversiossa jokaisella mallilla ja äänellä on sisältönsä mukainen tunnus (window.TIEDOSTOT), ettei välimuistin vanha tiedosto sekoitu uuteen koodiin
 { const T = window.TIEDOSTOT || {}, juuri = new URL('./', location.href).href, tunnus = u => { if (typeof u !== 'string' || /^(blob|data):/.test(u)) return u; const o = new URL(u, juuri); if (o.search || !o.href.startsWith(juuri)) return u; const h = T[decodeURIComponent(o.href.slice(juuri.length))]; return h ? o.href + '?h=' + h : u; };
   THREE.DefaultLoadingManager.setURLModifier(tunnus); const f = window.fetch.bind(window); window.fetch = (u, o) => f(tunnus(u instanceof URL ? u.href : u), o); }
@@ -45,11 +45,11 @@ const aurinko = new THREE.DirectionalLight(0xffdcae, 3.1), VK = kosketus ? 1024 
 Object.assign(aurinko.shadow.camera, { left: -VA, right: VA, top: VA, bottom: -VA, near: 1, far: 260 }); sc.add(aurinko, aurinko.target);
 
 const RATA = /[?&]rata/.test(location.search); // testirata: ?rata
-const ennenRataa = new Set(sc.children), [puut, auto, koti, M] = await Promise.all([lataaPuut(RATA ? { kevyt: kosketus } : { kevyt: kosketus, lahi: 10, keski: 26 }), lataaAuto(kosketus), lataaKoti(kosketus), import(RATA ? './rata.js' : './jokela.js')]), rata = RATA ? M.teeRata(sc, puut) : M.teeJokela(sc, puut), maisema = sc.children.filter(o => !ennenRataa.has(o)), kentta = teeKentta(sc, rata), tormays = teeTormays(rata), maa = rata.korkeus || (() => 0);
+const ennenRataa = new Set(sc.children), [puut, auto, koti, M, poliisiauto] = await Promise.all([lataaPuut(RATA ? { kevyt: kosketus } : { kevyt: kosketus, lahi: 10, keski: 26 }), lataaAuto(kosketus), lataaKoti(kosketus), import(RATA ? './rata.js' : './jokela.js'), lataaPoliisiauto()]), rata = RATA ? M.teeRata(sc, puut) : M.teeJokela(sc, puut), maisema = sc.children.filter(o => !ennenRataa.has(o)), kentta = teeKentta(sc, rata), tormays = teeTormays(rata), maa = rata.korkeus || (() => 0);
 if (M.tekijat) $('tekija').insertAdjacentHTML('beforeend', '. Kartta: ' + M.tekijat); sc.add(auto.ryhma); auto.valot(false);
 const kuski = await lataaKuski(auto), aanet = teeAanet(), putki = teePutki(sc, auto, kosketus), peilit = teePeilit(auto, kosketus); aanet.liekki = v => putki.leimahda(v); sc.add(kuski.ulko); let jalan = false, musta = 0, sisalla = false;
 // tarina: kulku tarina.js, näkyvä puoli tarina_kuva.js. ?auto, testirata ja testikenttä ovat vapaata ajoa
-const TARINA_AANET = { ovi: () => aanet.ovi(true), isku: v => aanet.isku(v) }, tarina = teeTarina({ rata, tapahtuma: (n, a) => TARINA_AANET[n]?.(a) }), tarinaKuva = teeTarinaKuva({ sc, koti, auto, kuski, tarina, kosketus, toimi: () => tarina.toimi(), valitse: i => tarinaValitse(i) });
+const TARINA_AANET = { ovi: () => aanet.ovi(true), isku: v => aanet.isku(v) }, tarina = teeTarina({ rata, tapahtuma: (n, a) => TARINA_AANET[n]?.(a) }), tarinaKuva = teeTarinaKuva({ pa: poliisiauto, sc, koti, auto, kuski, tarina, kosketus, toimi: () => tarina.toimi(), valitse: i => tarinaValitse(i) });
 function maasto(k) { const s = Math.sin(t.suunta), c = Math.cos(t.suunta), q = (e, o) => maa(t.x - s * e - c * o, t.z - c * e + s * o, t.y + .5), a = q(1.4, .77), b = q(1.4, -.77), d = q(-1.4, .77), e = q(-1.4, -.77);
   t.y += ((a + b + d + e) / 4 - t.y) * k; t.nousu = (t.nousu || 0) + (Math.atan((a + b - d - e) / 5.6) - (t.nousu || 0)) * k * .5; t.kallistus = (t.kallistus || 0) + (Math.atan((b + e - a - d) / 3.08) - (t.kallistus || 0)) * k * .5; }
 let AS = {}, valikko = null, saato = null, kenttatila = false, t, edellinen = null, kamera = 0; const alkuun = () => { if (sisalla || tarina.lukossa) return; tarina.autoAlkuun(); if (jalan) sisaan(); const d = t?.dsc ?? true, df = !!t?.drift; { const a = kenttatila ? kentta.alku : rata.alku; t = uusiTila(a.x, a.z, a.suunta); } edellinen = null; t.dsc = d; t.drift = df; t.manuaali = !!AS.manuaali; t.parkissa = true; t.y = maa(t.x, t.z); maasto(1); kp.set(0, 0, 0); };
@@ -170,13 +170,14 @@ function piirra(dt) {
   aanet.paivita({ rpm: t.rpm, kaasu: pakko?.kaasu ?? syote.kaasu, nopeus: Math.hypot(t.vx, t.vy), luisto: luisto(), asfaltti: kovalla(), vaihde: t.vaihde, vaihtaa: t.vaihtoAika > 0, sisalla: !jalan && kamera === 2, etaisyys: kam.position.distanceTo(auto.ryhma.position) * .35 });
   dom('nopeus', 'textContent', km); dom('vaihde', 'textContent', vaihdeTeksti()); dom('kierros', '.vaihda', !!t.manuaali && t.rpm > 4300); dom('raja', 'textContent', ra || ''); dom('raja', 'hidden', !ra); dom('mittari', '.yli', ra > 0 && km > ra + 3); dom('dsc', 'hidden', !!t.dsc && !t.drift); dom('dsc', 'textContent', t.drift ? 'Drift, takaveto' : 'Luistonesto pois'); dom('drift', '.pohjassa', !!t.drift); dom('palkki', 'transform', `scaleX(${(Math.round(Math.min(1, t.rpm / AUTO.punainen) * 100) / 100)})`);
   auto.mittaristo.paivita({ kmh: Math.abs(t.vx) * 3.6, rpm: t.rpm, vaihde: vaihdeTeksti(), valot: auto.valot(), dsc: t.dsc, raja: ra }, dt, kamera === 2 || !!vapaa);
+  { const q = tarina.poliisi; aanet.sireeni(tarina.vaihe === 'perassa' && q.pillit, Math.hypot(q.x - kam.position.x, q.z - kam.position.z), !jalan && kamera === 2, dt); }
   savu(dt); putki.paivita(dt, { kaasu: jalan ? 0 : t.vaihtoAika > 0 ? 0 : t.vaihde < 0 && !t.manuaali ? syote.jarru : pakko?.kaasu ?? syote.kaasu, rpm: t.rpm, ahto: t.sauhu = (t.sauhu || 0) + ((syote.kaasu > .4 ? 1 : 0) - (t.sauhu || 0)) * (1 - Math.exp(-dt * (syote.kaasu > .4 ? 1.1 : 3))), vauhti: t.vx, kay: !jalan && !t.parkissa, savu: AS.savu && AS.aani !== 'd' }); { const p = kamera === 2 && !jalan && !vapaa; puut.paivita(kam, p); peilit.paivita(r, sc, p); } r.render(sc, kam);
 }
 function piirraKoti(dt) {
   const vapaa = window.peli?.vapaa; koti.paivita(dt, kuski.tila); kuski.paivita(dt); const n = koti.kamera(kam, kuski.tila, dt, kat.yaw, kat.pitch); kuski.nayta(n || !!vapaa); if (vapaa) { kam.position.set(...vapaa[0]); kam.lookAt(v2.set(...vapaa[1])); }
   const f = vapaa ? vapaa[2] || 60 : 64; if (Math.abs(kam.fov - f) > .05) { kam.fov = f; kam.updateProjectionMatrix(); }
   musta = Math.max(0, musta - dt * 2.2); dom('musta', 'opacity', Math.min(1, musta * 1.4)); { const v = tarina.ruutu.toiminto; dom('ovi', 'textContent', v); dom('ovi', '.nakyy', !!v); dom('oviohje', 'textContent', v && 'F  ' + v.toLowerCase()); }
-  aanet.paivita({ rpm: t.rpm, kaasu: 0, nopeus: 0, sisalla: true, etaisyys: 9 }); r.render(koti.sc, kam);
+  aanet.sireeni(false); aanet.paivita({ rpm: t.rpm, kaasu: 0, nopeus: 0, sisalla: true, etaisyys: 9 }); r.render(koti.sc, kam);
 }
 function koko() { r.setSize(innerWidth, innerHeight, false); kam.aspect = innerWidth / innerHeight; kam.updateProjectionMatrix(); } addEventListener('resize', koko); koko(); addEventListener('orientationchange', () => { for (const m of [100, 400, 1000]) setTimeout(koko, m); }); // iPhone ilmoittaa uuden koon myöhässä
 let ed = performance.now(), vara = 0; const H = 1 / 120;
