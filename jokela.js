@@ -164,7 +164,7 @@ function leikkaa(q, f) { const o = []; for (let i = 0; i < q.length; i++) { cons
 const vh = h => new THREE.Color(h);
 const SEINA = [0xc9b26a, 0xd8cfb8, 0x8c3226, 0xe0ddd2, 0xb98f52, 0x7a8790, 0x9aa58c, 0xcbbfa6, 0x6f3a2a, 0xd9c48c, 0x565b5e, 0xe6e2d8].map(vh), TIILI = [0x8a4a34, 0xa66a4a, 0xc2a47e, 0x74382a, 0xb9ac98].map(vh);
 const KATTO = [[0x3b3d40, 6], [0x5a2f26, 5], [0x34302e, 5], [0x6b3328, 5], [0x4a4d4f, 6], [0x40352f, 5]].map(([a, b]) => [vh(a), b]), VALK = vh(0xdedbd2), BET = vh(0x8d8a84), TUMMA = vh(0x2c2e30), HARMAA = vh(0x9fa19f);
-const KYLTIT = ['RUOKAKAUPPA', 'APTEEKKI', 'PIZZERIA', 'KAHVILA', 'PARTURI', 'KUKKAKAUPPA', 'GRILLI', 'KAUPPA', 'LOUNAS', 'JOKELA', '← 1421 Hyvinkää', 'Asema  P  ↑'];
+const KYLTIT = ['RUOKAKAUPPA', 'APTEEKKI', 'PIZZERIA', 'KAHVILA', 'PARTURI', 'KUKKAKAUPPA', 'JOKEN GRILLI', 'KAUPPA', 'LOUNAS', 'JOKELA', '← 1421 Hyvinkää', 'Asema  P  ↑'];
 function rakennus(k, kh_, kyltit, r, nro, [ker, mat, aika, katto_], asu_) { // kh_ = lähikerros: karmit ja nurkkalaudat, piirretään vain läheltä
   const [koodi, tasa, , , kul, cx, cz, m] = r, raysta = asu_?.raysta ?? r[2], harja = asu_?.harja ?? r[3], laji = koodi % 10, kauppa = koodi >= 10, R = siemen(nro * 7919 + 13); R(); R(); let q = parit(m); if (ala(q) < 0) q = q.reverse();
   // ulkonormaali (dz,-dx) kun ala > 0 (x oikealle, z alas)

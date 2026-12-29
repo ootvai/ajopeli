@@ -1,5 +1,6 @@
 // Äänet oikeista nauhoituksista. Moottori: aanet/moottori.py, muut: aanet/tee.py. Selain sallii äänen vasta ensimmäisestä painalluksesta.
 const SILMUKAT = ['ajo', 'ulina', 'luisto', 'sora', 'suhina', 'vihellys'], PAUKUT = [...Array(10)].map((_, i) => 'pauke' + i), NIMET = [...SILMUKAT, 'kaynnistys', 'sammutus', 'ovi0', 'ovi1', 'rapatys', 'sireeni', ...PAUKUT];
+import { PUHEET } from './puheet.js';
 const raja = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 export function teeAanet() {
   const taso = { kaikki: 1, moottori: 1, turbo: 1, paukut: 1, renkaat: 1 }, ryhma = {}, POHJA = { moottori: 1.65, turbo: 2, paukut: 3.4, renkaat: 1 }; // ryhmien keskinäinen tasapaino mittausten mukaan
@@ -33,7 +34,7 @@ export function teeAanet() {
   const huippu = () => { const d = new Float32Array(1024); mittari.getFloatTimeDomainData(d); return Math.max(...d.map(Math.abs)).toFixed(2); };
   async function heraa() {
     if (k) { avaa(); return; }
-    istunto(); k = new (window.AudioContext || window.webkitAudioContext)(); avaa(); mestari = vahv(hiljaa ? 0 : taso.kaikki); const kato = k.createDynamicsCompressor(); kato.threshold.value = -12; kato.ratio.value = 5; kato.attack.value = .004; kato.release.value = .16; mestari.connect(kato).connect(k.destination); mittari = k.createAnalyser(); mittari.fftSize = 1024; kato.connect(mittari);
+    istunto(); k = new (window.AudioContext || window.webkitAudioContext)(); avaa(); mestari = vahv(hiljaa ? 0 : taso.kaikki); const kato = k.createDynamicsCompressor(); kato.threshold.value = -12; kato.ratio.value = 5; kato.attack.value = .004; kato.release.value = .16; mestari.connect(kato).connect(k.destination); mittari = k.createAnalyser(); mittari.fftSize = 1024; kato.connect(mittari); if (jonossa && performance.now() - jonossa.a < 1200) puhe(jonossa.avain);
     for (const n in ryhma0) ryhma[n] = vahv(taso[n] * POHJA[n]); // kytketään vasta kun auto käynnistyy
     suodin = k.createBiquadFilter(); suodin.type = 'lowpass'; suodin.frequency.value = 3000; suodin.Q.value = .5; suodin.connect(ryhma.moottori); moottori = vahv(0, suodin);
     T = await fetch('./aanet/moottori/tiedot.json').then(r => r.json()); await Promise.all([lataaPankki(laji), ...NIMET.map(async n => { P[n] = await hae(n + '.wav'); })]);
@@ -79,12 +80,19 @@ export function teeAanet() {
     if (!sir) { const s = k.createBufferSource(), g = vahv(0, mestari), f = k.createBiquadFilter(); s.buffer = P.sireeni; s.loop = true; f.type = 'lowpass'; s.connect(f).connect(g); s.start(); sir = { s, g, f }; }
     const v = dt > .001 && sirMatka !== null ? raja((matka - sirMatka) / dt, -45, 45) : 0; sirMatka = matka; sir.g.gain.setTargetAtTime((sisalla ? .4 : .75) / (1 + (matka / 38) ** 1.6), k.currentTime, .08); sir.f.frequency.setTargetAtTime((sisalla ? 1800 : 9000) / (1 + matka / 160), k.currentTime, .1); if (dt > .001) sir.s.playbackRate.setTargetAtTime(343 / (343 + v), k.currentTime, .15);
   }
-  return { sireeni, get konteksti() { return k; }, get ulos() { return mestari; }, heraa, kaynnista, sammuta, pauke, nayte, lopeta, set liekki(f) { liekki = f; }, get ahto() { return ahto; },
+  // Repliikit haetaan valmiiksi jo ennen ensimmäistä painallusta, muuten puhelun alku jäisi kuulumatta. Kaveri kuuluu puhelimesta
+  const puheet = {}; let puhuu = null, puheNro = 0, puhuttu = 0, jonossa = null; for (const [n] of Object.values(PUHEET)) puheet[n] = fetch(`./aanet/puhe/${n}.mp3`).then(v => { if (!v.ok) throw new Error(v.status); return v.arrayBuffer(); }).catch(e => { viat.push(n + ' ' + e.message); return null; });
+  async function puhe(avain) {
+    const nro = ++puheNro; if (puhuu) { const o = puhuu; puhuu = null; o.g.gain.setTargetAtTime(0, k.currentTime, .02); setTimeout(() => { try { o.s.stop(); } catch {} o.g.disconnect(); }, 150); } const n = PUHEET[avain]?.[0]; jonossa = null; if (!n) return; if (!k) { jonossa = { avain, a: performance.now() }; return; } // puhelin avaa äänet vasta kun sormi nousee
+    const alku = performance.now(); try { const d = await puheet[n]; if (!d) return; const b = d instanceof AudioBuffer ? d : await (puheet[n] = k.decodeAudioData(d)); if (nro !== puheNro || performance.now() - alku > 1500) return;
+      const s = k.createBufferSource(), g = vahv(1.5, mestari); s.buffer = b; if (avain.startsWith('kaveri')) { const a = k.createBiquadFilter(), y = k.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 380; y.type = 'lowpass'; y.frequency.value = 3300; g.gain.value = 1.9; s.connect(a).connect(y).connect(g); } else s.connect(g);
+      s.onended = () => { g.disconnect(); if (puhuu?.s === s) puhuu = null; }; s.start(); puhuu = { s, g, avain }; puhuttu++; } catch (e) { viat.push(n + ' ' + (e?.message || e)); } }
+  return { sireeni, puhe, get konteksti() { return k; }, get ulos() { return mestari; }, heraa, kaynnista, sammuta, pauke, nayte, lopeta, set liekki(f) { liekki = f; }, get ahto() { return ahto; },
     moottoriksi(l) { if (l === laji) return Promise.resolve(); if (!T) { laji = l; return Promise.resolve(); } return lataaPankki(l); },
     isku(v) { const nyt = performance.now(); if (nyt - viimeIsku < 250) return; viimeIsku = nyt; kerran('ovi1', Math.min(1.3, .35 + v * .09), 0, .62); }, ovi(auki) { kerran(auki ? 'ovi0' : 'ovi1', .8); },
     saada(o) { Object.assign(taso, o); if (!k) return; mestari.gain.setTargetAtTime(hiljaa ? 0 : taso.kaikki, k.currentTime, .03); for (const n in ryhma) ryhma[n].gain.setTargetAtTime(taso[n] * POHJA[n], k.currentTime, .03); },
     mykista() { hiljaa = !hiljaa; if (k) mestari.gain.setTargetAtTime(hiljaa ? 0 : taso.kaikki, k.currentTime, .05); return hiljaa; },
     get kuvaus() { return !k ? 'ei vielä käynnissä, napauta peliä' : hiljaa ? 'mykistetty' : !valmis ? 'ladataan' : k.state !== 'running' ? `selain pitää ääniä kiinni (${k.state})` : viat.length ? `${viat.length} äänitiedostoa puuttuu: ${viat[0]}` : `toimii (${k.sampleRate} Hz, kello ${k.currentTime.toFixed(1)}, voimakkuus ${huippu()}, ${navigator.audioSession?.type || 'ei istuntoa'}${hiljainen ? hiljainen.paused ? ', apu seis' : ', apu soi' : ''})`; },
-    get tila() { return { valmis, viat, sireeni: sir ? +sir.g.gain.value.toFixed(3) : 0, kytketty, huippu: mittari ? +huippu() : 0, kaynnissa, hiljaa, laji, ahto, kuorma, paukkuja, taso: { ...taso }, voimat: Object.fromEntries(Object.entries(silm).map(([n, o]) => [n, +o.g.gain.value.toFixed(3)])), moottori: moottori?.gain.value }; },
+    get tila() { return { valmis, viat, puhuu: puhuu?.avain || '', puhuttu, sireeni: sir ? +sir.g.gain.value.toFixed(3) : 0, kytketty, huippu: mittari ? +huippu() : 0, kaynnissa, hiljaa, laji, ahto, kuorma, paukkuja, taso: { ...taso }, voimat: Object.fromEntries(Object.entries(silm).map(([n, o]) => [n, +o.g.gain.value.toFixed(3)])), moottori: moottori?.gain.value }; },
     paivita(o) { if (!valmis || esitys) return; if (!kaynnissa && kytketty && k.currentTime - sammui > 2.2) kytke(false); soita(o); } };
 }

@@ -8,6 +8,7 @@ const AITA = [[34.6, -25], [34.95, -23.2], [35.2, -21.9], [36.2, -16.8], [41.5, 
 const SUUNTA = Math.atan2(W[0], W[1]);                                  // keula takaseinään
 export const katoksessa = (x, z) => { const a = x - O[0], b = z - O[1], s = a * U[0] + b * U[1], t = a * W[0] + b * W[1]; return s > -.4 && s < L + .4 && t > -SYV - .3 && t < .6; };
 export const alku = { x: Q(3.5 * PAIKKA, -2.75)[0], z: Q(3.5 * PAIKKA, -2.75)[1], suunta: Math.round((SUUNTA - Math.PI) * 1000) / 1000 }; // peruutettuna: keula pihalle
+export const tolppa = { x: Q(4 * PAIKKA, -.1)[0], z: Q(4 * PAIKKA, -.1)[1] }; // pelaajan auton viereinen katoksen tolppa
 const AUTOT = [[...Q(1.5 * PAIKKA, -2.6), SUUNTA + .015, 0x5e1016], [...Q(18.6, -3.3), SUUNTA - Math.PI / 2, 0x8e9294]];
 const suorak = (F, a0, a1, b0, b1) => [F(a0, b0), F(a1, b0), F(a1, b1), F(a0, b1)];
 export const puut = [['omena', 37.1, -23.6, 3.9, .4], ['vaahtera', 38.6, -18.7, 8.5, 1.2], ['vaahtera', 48.5, -22.6, 7.5, 2.9], ['pensas', 33.5, -32.8, 2.3, .3], ['pensas', 30.9, -39.2, 2.6, 2.1], ['omena', 27.6, -40.6, 3.3, 3.2], ['pensas', 34.6, -28.4, 1.2, 4.4], ['pensas', 25, -44, 1.1, 1], ['koivu', 18.2, -17.6, 14, .8], ['kuusi', 19.4, -40.3, 12.5, 0], ['kuusi', 17.2, -42.6, 10.5, 2]].map(([laji, x, z, korkeus, kierto]) => ({ laji, x, z, korkeus, kierto }));
