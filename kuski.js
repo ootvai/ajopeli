@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clone } from './kirjasto/utils/SkeletonUtils.js';
 import { GLTFLoader } from './kirjasto/GLTFLoader.js';
 import { DRACOLoader } from './kirjasto/DRACOLoader.js';
+import { uusiLiike, liiku } from './liike.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 const akselista = (a, k) => Q().setFromAxisAngle(a, k), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
 // kierto joka vie lepokehyksen (suunta a, sivu b) kohdekehykseen (suunta c, sivu d)
@@ -58,16 +59,15 @@ export async function lataaKuski(auto) {
   const kavelija = clone(g.scene), Kv = tee(kavelija), ulko = new THREE.Group(); ulko.add(kavelija); ulko.visible = false;
   const mix = new THREE.AnimationMixer(kavelija), leike = mix.clipAction(g.animations[0]); leike.play(); const S = new Asento(Kv.L);
   for (const [p, s] of [['l', 1], ['r', -1]]) { S.aseta('shoulder_' + p, akselista(Z, -s * .22)); S.raaja('upperarm_' + p, 'lowerarm_' + p, 'hand_' + p, S.paikka('upperarm_' + p).add(V(s * 7, -51, 5)), V(s * .3, 0, -1)); S.kasi(p, V(0, -1, .12).normalize(), V(-s, 0, 0), [.25, .3, .2], [[V(0, 0, -1), .2]]); S.kokonais('foot_' + p, Q()); }
-  let lepo = 1; const tila = { x: 0, z: 0, y: 0, suunta: 0, v: 0 };
+  const H = new Asento(Kv.L); // hyppyasento: polvet koukussa, kädet irti kyljistä
+  for (const [p, s] of [['l', 1], ['r', -1]]) { H.raaja('upperleg_' + p, 'lowerleg_' + p, 'foot_' + p, H.paikka('foot_' + p).add(V(0, p === 'l' ? 26 : 14, p === 'l' ? 14 : -20)), V(0, 0, 1)); H.aseta('shoulder_' + p, akselista(Z, -s * .15)); H.raaja('upperarm_' + p, 'lowerarm_' + p, 'hand_' + p, H.paikka('upperarm_' + p).add(V(s * 22, -34, p === 'l' ? -8 : 20)), V(s * .5, -.2, -1)); }
+  let lepo = 1, ilma = 0; const tila = uusiLiike();
   return { istuja: ist, ulko, tila, luut: I.L,
     paa(nakyy) { const b = I.L.head.b; b.scale.setScalar(nakyy ? 1 : .001); }, // omasta silmästä katsottaessa pää ei ole tiellä
     ohjaa(kulma) { if (Math.abs(kulma - ohj) > .002) istu(ohj = kulma); },
-    ulos(x, z, s) { Object.assign(tila, { x, z, suunta: s, v: 0 }); ist.visible = false; ulko.visible = true; lepo = 1; }, sisaan() { ist.visible = true; ulko.visible = false; },
+    ulos(x, z, s) { Object.assign(tila, { x, z, suunta: s, v: 0, ix: 0, iz: 0, nousuV: 0, ilmassa: false, asetu: true }); ist.visible = false; ulko.visible = true; lepo = 1; }, sisaan() { ist.visible = true; ulko.visible = false; },
     nayta(n) { ulko.visible = n; },
-    kavele(eteen, kaanto, juoksu, dt, este) { // kaanto yli 1 = kääntyy nopeammin kohti kameran suuntaa
-      // tila-askel: este(x, z) palauttaa korjatun paikan
-      const tav = eteen > 0 ? (juoksu ? 3.2 : 1.45) : eteen < 0 ? -.9 : 0; tila.v += Math.max(-dt * 7, Math.min(dt * 7, tav - tila.v)); tila.suunta += kaanto * dt * 2.5;
-      const p = este(tila.x - Math.sin(tila.suunta) * tila.v * dt, tila.z - Math.cos(tila.suunta) * tila.v * dt); tila.x = p.x; tila.z = p.z; tila.y = p.y || 0;
-    },
-    paivita(dt) { ulko.position.set(tila.x, tila.y, tila.z); ulko.rotation.y = tila.suunta + Math.PI; const l = 1 - Math.min(1, Math.abs(tila.v) / .7); lepo += (l - lepo) * Math.min(1, dt * 9); mix.update(dt * tila.v / 1.32); if (lepo > .01) S.luille(lepo); } };
+    // kaanto yli 1 = kääntyy nopeammin kohti kameran suuntaa; este(x, z) palauttaa korjatun paikan
+    kavele(eteen, kaanto, juoksu, dt, este, hyppy = false, toive) { liiku(tila, { eteen, kaanto, juoksu, hyppy, toive }, dt, este); },
+    paivita(dt) { ulko.position.set(tila.x, tila.y, tila.z); ulko.rotation.y = tila.suunta + Math.PI; const l = 1 - Math.min(1, Math.abs(tila.v) / .7); lepo += (l - lepo) * Math.min(1, dt * 9); const n = Math.abs(tila.v); mix.update(dt * Math.sign(tila.v) * Math.min(3, n < 1.6 ? n / 1.32 : 1.21 + (n - 1.6) * .42) * (tila.ilmassa ? .15 : 1)); if (lepo > .01) S.luille(lepo); ilma += ((tila.ilmassa ? 1 : 0) - ilma) * Math.min(1, dt * 11); if (ilma > .01) H.luille(Math.min(.97, ilma)); } };
 }
