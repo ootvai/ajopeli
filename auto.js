@@ -18,14 +18,10 @@ export async function lataaAuto() {
   const pyora = osa('pyora'), satula = osa('satula');
   kori.add(osa('auto'), rattiTuki); auto.add(kori);
   mat.kumi.envMapIntensity = .5; mat.huuli.envMapIntensity = .7;
-  // renkaan kyljen kohoteksti, keksitty merkki
-  const kc = document.createElement('canvas'); kc.width = kc.height = 1024; { const k = kc.getContext('2d'); k.fillStyle = '#6d7073'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.font = '700 30px Bahnschrift,"Arial Narrow",sans-serif'; const kirjoita = (t, a0) => [...t].forEach((m, i) => { k.save(); k.translate(512, 512); k.rotate(a0 + (i - (t.length - 1) / 2) * .044); k.fillText(m, 0, -472); k.restore(); }); for (const a of [0, Math.PI]) { kirjoita('JOKELA SPORT', a); kirjoita('255/30 R20', a + Math.PI / 2); } }
-  const kt = new THREE.CanvasTexture(kc); kt.colorSpace = THREE.SRGBColorSpace; kt.anisotropy = 8; const teksti = new THREE.Mesh(new THREE.RingGeometry(.291, .313, 64, 1), new THREE.MeshStandardMaterial({ map: kt, transparent: true, opacity: .55, roughness: .9, depthWrite: false, envMapIntensity: .5 })); teksti.rotation.y = Math.PI / 2; teksti.position.x = .0142;
-  { const u = teksti.geometry.attributes.uv, q = teksti.geometry.attributes.position; for (let i = 0; i < q.count; i++) u.setXY(i, .5 + q.getX(i) / .652, .5 + q.getY(i) / .652); }
   const pyorat = [];
   for (const sx of [1, -1]) for (const z of [-1.406, 1.408]) {
     const kaanto = new THREE.Group(), pyori = new THREE.Group(), p = pyora.clone();
-    p.position.set(0, 0, 0); p.rotation.y = sx > 0 ? 0 : Math.PI; p.add(teksti.clone()); pyori.add(p);
+    p.position.set(0, 0, 0); p.rotation.y = sx > 0 ? 0 : Math.PI; pyori.add(p);
     const s = satula.clone(); s.position.set(0, 0, 0); s.rotation.set(sx > 0 && z < 0 ? Math.PI : 0, sx < 0 && z < 0 ? Math.PI : 0, sx < 0 && z > 0 ? Math.PI : 0); // satula akselin sisäpuolella
     kaanto.position.set(sx * .873, .334, z); kaanto.add(pyori, s); auto.add(kaanto); pyorat.push({ kaanto, pyori, etu: z < 0 });
   }

@@ -11,6 +11,9 @@ import { teeTarkkuus } from './tarkkuus.js';
 import { lataaKoti } from './koti.js';
 import { teeAsetukset } from './asetukset.js';
 import { teePutki } from './putki.js';
+// Nettiversiossa jokaisella mallilla ja äänellä on sisältönsä mukainen tunnus (window.TIEDOSTOT), ettei välimuistin vanha tiedosto sekoitu uuteen koodiin
+{ const T = window.TIEDOSTOT || {}, juuri = new URL('./', location.href).href, tunnus = u => { if (typeof u !== 'string' || /^(blob|data):/.test(u)) return u; const o = new URL(u, juuri); if (o.search || !o.href.startsWith(juuri)) return u; const h = T[decodeURIComponent(o.href.slice(juuri.length))]; return h ? o.href + '?h=' + h : u; };
+  THREE.DefaultLoadingManager.setURLModifier(tunnus); const f = window.fetch.bind(window); window.fetch = (u, o) => f(tunnus(u instanceof URL ? u.href : u), o); }
 const $ = i => document.getElementById(i), kosketus = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (kosketus) document.body.classList.add('kosketus');
 const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); document.body.prepend(r.domElement);
@@ -170,5 +173,5 @@ function silmukka(n) {
 }
 { const o = pihaovi(); koti.kuvaa(r, sc, v1.set(o.x + Math.sin(o.suunta) * (RATA ? 0 : 5), maa(o.x, o.z) + 1.5, o.z + Math.cos(o.suunta) * (RATA ? 0 : 5)), o.suunta, RATA ? .3 : 5, k => puut.paivita({ position: k.position, getWorldDirection: q => q.set(0, 0, 0) })); } if (!/[?&]auto/.test(location.search)) kotiin(false);
 saada(valikko.arvot); aanet.moottoriksi(AS.aani); { const p = document.createElement('p'); p.id = 'aanitila'; document.querySelector('#valikko > *').append(p); if (kosketus) document.querySelector('#valikko > *').append($('tekija')); // puhelimella peukalo osuisi linkkeihin kesken ajon
-  setInterval(() => { if (valikko.nakyy) p.textContent = 'Äänet: ' + aanet.kuvaus + ' · versio ' + (window.VERSIO || 'kehitys'); }, 400); } $('lataus').remove(); requestAnimationFrame(silmukka);
+  setInterval(() => { if (valikko.nakyy) p.textContent = 'Äänet: ' + aanet.kuvaus + ' · versio ' + (window.VERSIO || 'kehitys'); }, 400); } $('lataus').remove(); try { sessionStorage.removeItem('uusinta'); } catch {} requestAnimationFrame(silmukka);
 window.peli = { valikko, saada, get asetukset() { return AS; }, get katseTila() { return [lukossa(), vapaaKatse, peliVirhe]; }, kat, katso, sim(s, sek) { pakko = s; for (let i = 0; i < sek * 120; i++) simuloi(H); pakko = null; }, koti, kotiin, pihalle, get sisalla() { return sisalla; }, puut, get tila() { return t; }, kuski, aanet, tormays, maasto, ulos, sisaan, get jalan() { return jalan; }, r, sc, kam, auto, rata, putki, kamera: k => kamera = k, aja(s, sek) { pakko = s; for (let i = 0; i < sek * 120; i++) simuloi(H); pakko = null; for (let i = 0; i < 40; i++) piirra(1 / 30); } };
