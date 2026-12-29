@@ -1,0 +1,64 @@
+// Äänet oikeista nauhoituksista. Moottori: aanet/moottori.py, muut: aanet/tee.py. Selain sallii äänen vasta ensimmäisestä painalluksesta.
+const SILMUKAT = ['ajo', 'ulina', 'luisto', 'sora', 'suhina', 'vihellys'], PAUKUT = [...Array(10)].map((_, i) => 'pauke' + i), NIMET = [...SILMUKAT, 'kaynnistys', 'sammutus', 'ovi0', 'ovi1', 'rapatys', ...PAUKUT];
+const raja = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+export function teeAanet() {
+  const taso = { kaikki: 1, moottori: 1, turbo: 1, paukut: 1, renkaat: 1 }, ryhma = {}, POHJA = { moottori: 1.65, turbo: 2, paukut: 3.4, renkaat: 1 }; // ryhmien keskinäinen tasapaino mittausten mukaan
+  let k = null, mestari, suodin, moottori, T = null, P = {}, silm = {}, pankki = null, laji = 'a', kaynnissa = false, hiljaa = false, valmis = false, odottaa = false, viimeIsku = 0, liekki = null, esitys = null;
+  let ahto = 0, kuorma = 0, edKaasu = 0, edVaihde = 1, edAika = 0, korkea = -9, vahtiPauke = -9, sisallaNyt = false, vaimNyt = 1, paukkuja = 0;
+  const vahv = (v, minne) => { const g = k.createGain(); g.gain.value = v; if (minne) g.connect(minne); return g; };
+  const hae = async tied => k.decodeAudioData(await (await fetch('./aanet/' + tied)).arrayBuffer());
+  // Moottori on 15 kierrosluvun sarja, veto ja rullaus erikseen. Kaikissa silmukoissa on yhtä monta työkiertoa ja ne lähtevät yhtä aikaa,
+  // joten palotahdit osuvat päällekkäin ja vaihto kierrosluvulta toiselle on saumaton.
+  async function lataaPankki(l) {
+    laji = l; const V = await Promise.all(T.rpm.flatMap(r => ['v', 'r'].map(m => hae(`moottori/${l}${r}${m}.flac`)))); if (laji !== l) return;
+    const vanha = pankki, alku = k.currentTime + .06, ulos = vahv(0, moottori); pankki = { ulos, L: V.map((b, i) => { const s = k.createBufferSource(), g = vahv(0, ulos), n = i >> 1; s.buffer = b; s.loop = true; s.loopStart = 0; s.loopEnd = T.pituus[n]; s.playbackRate.value = T.pituus[n] / T.kierrot * 800 / 120; s.connect(g); s.start(alku); return { s, g }; }) };
+    ulos.gain.setTargetAtTime(1, alku, .05); if (vanha) { vanha.ulos.gain.setTargetAtTime(0, alku, .05); setTimeout(() => { for (const o of vanha.L) o.s.stop(); vanha.ulos.disconnect(); }, 600); }
+  }
+  async function heraa() {
+    if (k) { if (k.state !== 'running') k.resume().catch(() => {}); return; }
+    k = new (window.AudioContext || window.webkitAudioContext)(); mestari = vahv(hiljaa ? 0 : taso.kaikki); const kato = k.createDynamicsCompressor(); kato.threshold.value = -12; kato.ratio.value = 5; kato.attack.value = .004; kato.release.value = .16; mestari.connect(kato).connect(k.destination);
+    for (const n in ryhma0) ryhma[n] = vahv(taso[n] * POHJA[n], mestari);
+    suodin = k.createBiquadFilter(); suodin.type = 'lowpass'; suodin.frequency.value = 3000; suodin.Q.value = .5; suodin.connect(ryhma.moottori); moottori = vahv(0, suodin);
+    T = await fetch('./aanet/moottori/tiedot.json').then(r => r.json()); await Promise.all([lataaPankki(laji), ...NIMET.map(async n => { P[n] = await hae(n + '.wav'); })]);
+    for (const n of SILMUKAT) { const s = k.createBufferSource(), g = vahv(0, n === 'suhina' || n === 'vihellys' ? ryhma.turbo : ryhma.renkaat); s.buffer = P[n]; s.loop = true; s.connect(g); s.start(); silm[n] = { s, g }; }
+    valmis = true; if (odottaa) { odottaa = false; kaynnista(); }
+  }
+  const ryhma0 = POHJA, kerran = (n, v = 1, viive = 0, tahti = 1, minne = mestari) => { if (!valmis) return; const s = k.createBufferSource(), g = k.createGain(); s.buffer = P[n]; s.playbackRate.value = tahti; g.gain.value = v; s.connect(g).connect(minne); s.start(k.currentTime + viive); };
+  // paukku: sama nauhoitus kahteen kertaan, toinen hidastettuna, jolloin iskussa on myös jyrähdys. Liekki välähtää samalla hetkellä
+  const pauke = (v = 1, viive = 0) => { if (!valmis) return; paukkuja++; const n = PAUKUT[Math.random() * PAUKUT.length | 0], r = .74 + Math.random() * .22, s = (sisallaNyt ? .5 : 1) * vaimNyt * v; kerran(n, .8 * s, viive, r, ryhma.paukut); kerran(n, .9 * s, viive, r * .45, ryhma.paukut); if (liekki && taso.paukut > 0) setTimeout(() => liekki(v), viive * 1000); };
+  function kaynnista() { if (kaynnissa) return; if (!valmis) { odottaa = true; return; } kaynnissa = true; kerran('kaynnistys', .55, 0, 1, ryhma.moottori); moottori.gain.cancelScheduledValues(k.currentTime); moottori.gain.setValueAtTime(0, k.currentTime); moottori.gain.setTargetAtTime(1, k.currentTime + 1.1, .45); }
+  function sammuta() { odottaa = false; if (!kaynnissa) return; kaynnissa = false; moottori.gain.cancelScheduledValues(k.currentTime); moottori.gain.setTargetAtTime(0, k.currentTime, .07); kerran('sammutus', .4, 0, 1, ryhma.moottori); }
+  function soita({ rpm, kaasu, nopeus, sisalla, etaisyys = 0, luisto = 0, asfaltti = true, vaihde = 1, vaihtaa = false, kay = kaynnissa ? moottori.gain.value : 0 }) {
+    const nyt = k.currentTime, dt = raja(nyt - edAika, 0, .1), S = (p, v, a = .03) => p.setTargetAtTime(v, nyt, a), vaim = 1 / (1 + etaisyys * etaisyys / 40); edAika = nyt; sisallaNyt = sisalla; vaimNyt = vaim;
+    { const h = vaihtaa ? kaasu * .35 : kaasu; kuorma += (h - kuorma) * (1 - Math.exp(-dt * (h > kuorma ? 9 : vaihtaa ? 12 : 4.5))); } if (laji === 'd') rpm = 700 + (rpm - 700) * 1.18; // bensa kiertää korkeammalle
+    if (pankki) { const n = T.rpm.length, x = raja(Math.log(rpm / T.rpm[0]) / Math.log(T.rpm[n - 1] / T.rpm[0]) * (n - 1), 0, n - 1), i = Math.min(n - 2, x | 0), a = x - i, veto = raja((kuorma - .12) / .7) ** 2 * (3 - 2 * raja((kuorma - .12) / .7)), voima = (.5 + .5 * kuorma + .22 * raja(rpm / 4500)) * (sisalla ? .8 : 1) * vaim, ve = Math.sqrt(veto), ru = Math.sqrt(1 - veto) * .85; // tasainen ajo soi kevyen kaasun äänellä, vetoääni tulee mukaan vasta kun kaasua painetaan kunnolla
+      pankki.L.forEach((o, j) => { const m = j >> 1, w = m === i ? Math.cos(a * Math.PI / 2) ** .8 : m === i + 1 ? Math.sin(a * Math.PI / 2) ** .8 : 0; S(o.g.gain, w * voima * (j & 1 ? ru : ve)); S(o.s.playbackRate, rpm / 120 * T.pituus[m] / T.kierrot); }); }
+    S(suodin.frequency, (sisalla ? 900 : 3200) + kuorma * (sisalla ? 900 : 1500) + rpm * (sisalla ? .15 : .6));
+    // turbo: ahtopaine nousee viiveellä, vihellys ja suhina seuraavat sitä
+    const kohde = raja(kay) * kaasu * raja((rpm - 1100) / 1700); ahto += (kohde - ahto) * (1 - Math.exp(-dt * (kohde > ahto ? 2.6 : 3.4))); const tu = (sisalla ? .6 : 1) * vaim * (laji === 'd' ? 0 : 1);
+    S(silm.vihellys.g.gain, Math.pow(ahto, 1.4) * (.10 + .55 * Math.max(0, kohde - ahto)) * tu); S(silm.vihellys.s.playbackRate, .62 + .75 * ahto + rpm / 26000, .06); S(silm.suhina.g.gain, Math.max(0, kohde - ahto) ** 1.2 * ahto * 1.5 * tu, .06); // suhina kuuluu vain turbon herätessä, ei pitkässä vedossa S(silm.suhina.s.playbackRate, .62 + .5 * ahto, .06);
+    // yksittäiset paukut: kaasun nosto kovilta kierroksilta ja vaihto täydellä kaasulla
+    if (kay > .5) { if (kaasu > .6) korkea = nyt; const saa = nyt - vahtiPauke > .5;
+      if (kaasu < .25 && edKaasu >= .25 && nyt - korkea < .4) { if (ahto > .3) kerran('rapatys', ahto * tu, .02, .85 + Math.random() * .15, ryhma.turbo); if (rpm > 2000 && saa) { vahtiPauke = nyt; pauke(1, .1); if (rpm > 2700) pauke(.8, .42 + Math.random() * .25); if (rpm > 3300 && Math.random() < .6) pauke(.9, .95 + Math.random() * .4); } }
+      else if (saa && vaihde > 0 && edVaihde > 0 && ((vaihde > edVaihde && kaasu > .7 && rpm > 2600) || (vaihde < edVaihde && kaasu < .3 && rpm > 2200))) { vahtiPauke = nyt; pauke(.9, .05); } }
+    edKaasu = kaasu; edVaihde = vaihde;
+    const v = Math.min(1.4, nopeus / 33); S(silm.ajo.g.gain, Math.pow(v, 1.3) * (sisalla ? 1 : .5) * vaim); S(silm.ajo.s.playbackRate, .72 + v * .5);
+    // renkaat: ulina alkaa pidon rajalla, kova luisto tuo karhean äänen; soralla ja nurmella rahina
+    const L = raja((luisto - .085) / .16) * Math.min(1, nopeus / 6), H = raja((luisto - .20) / .25) * Math.min(1, nopeus / 6), si = sisalla ? .55 : 1;
+    S(silm.ulina.g.gain, asfaltti ? L * (1 - .45 * H) * .42 * si * vaim : 0); S(silm.ulina.s.playbackRate, .80 + .12 * L + .10 * Math.min(1, nopeus / 30)); S(silm.luisto.g.gain, asfaltti ? H * .7 * si * vaim : 0); S(silm.luisto.s.playbackRate, .85 + .25 * Math.min(1, nopeus / 25));
+    S(silm.sora.g.gain, asfaltti ? 0 : (Math.min(1, nopeus / 12) * .55 + L * .4) * si * vaim); S(silm.sora.s.playbackRate, .75 + .5 * Math.min(1, nopeus / 20));
+  }
+  // näyte valikosta: tyhjäkäynti, kiihdytys kahdella vaihteella, kaasun nosto ja rullaus
+  function lopeta() { if (!esitys) return; clearInterval(esitys); esitys = null; moottori.gain.cancelScheduledValues(k.currentTime); moottori.gain.setTargetAtTime(kaynnissa ? 1 : 0, k.currentTime, .1); }
+  async function nayte(sis = false) {
+    await heraa(); if (!valmis) return; lopeta(); moottori.gain.cancelScheduledValues(k.currentTime); moottori.gain.setTargetAtTime(1, k.currentTime, .05); const t0 = k.currentTime; let ka = 0;
+    esitys = setInterval(() => { const t = k.currentTime - t0; if (t > 7.5) return lopeta(); const veto = (t > 1 && t < 5) ? 1 : t > 6 ? .25 : 0; ka += raja(veto - ka, -.12, .12); const rpm = t < 1 ? 720 : t < 3 ? 1300 + (t - 1) * 1500 : t < 3.15 ? 4300 - (t - 3) * 9000 : t < 5 ? 2950 + (t - 3.15) * 620 : t < 6 ? 4100 - (t - 5) * 1900 : 2200 - (t - 6) * 100; soita({ rpm, kaasu: ka, nopeus: 0, sisalla: sis, etaisyys: 2, vaihde: t < 3 ? 2 : 3, vaihtaa: t > 3 && t < 3.15, kay: 1 }); }, 16);
+  }
+  return { get konteksti() { return k; }, get ulos() { return mestari; }, heraa, kaynnista, sammuta, pauke, nayte, lopeta, set liekki(f) { liekki = f; }, get ahto() { return ahto; },
+    moottoriksi(l) { if (l === laji) return Promise.resolve(); if (!T) { laji = l; return Promise.resolve(); } return lataaPankki(l); },
+    isku(v) { const nyt = performance.now(); if (nyt - viimeIsku < 250) return; viimeIsku = nyt; kerran('ovi1', Math.min(1.3, .35 + v * .09), 0, .62); }, ovi(auki) { kerran(auki ? 'ovi0' : 'ovi1', .8); },
+    saada(o) { Object.assign(taso, o); if (!k) return; mestari.gain.setTargetAtTime(hiljaa ? 0 : taso.kaikki, k.currentTime, .03); for (const n in ryhma) ryhma[n].gain.setTargetAtTime(taso[n] * POHJA[n], k.currentTime, .03); },
+    mykista() { hiljaa = !hiljaa; if (k) mestari.gain.setTargetAtTime(hiljaa ? 0 : taso.kaikki, k.currentTime, .05); return hiljaa; },
+    get tila() { return { valmis, kaynnissa, hiljaa, laji, ahto, kuorma, paukkuja, taso: { ...taso }, voimat: Object.fromEntries(Object.entries(silm).map(([n, o]) => [n, +o.g.gain.value.toFixed(3)])), moottori: moottori?.gain.value }; },
+    paivita(o) { if (valmis && !esitys) soita(o); } };
+}
