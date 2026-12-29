@@ -26,7 +26,7 @@ const EDESSA = 10.5, TAKANA = 13.5, REAGOINTI = 0.22, KIIHOTUS = 0.0021; // REAG
 
 export function uusiTila(x = 0, z = 0, suunta = 0) {
   return { x, z, suunta, vx: 0, vy: 0, kulma: 0, ohjaus: 0, vaihde: 1, rpm: AUTO.tyhjakaynti, vaihtoAika: 0, turbo: 0,
-    kiihtyvyys: 0, sivukiihtyvyys: 0, luistoTaka: 0, luistoEtu: 0, pyora: 0, dsc: true, jarruttaa: false, matka: 0, ratti: 0, le: 0, lt: 0, halu: 0, vaihdettu: 9, w: 0, sutii: 0, kasi: 9 }; // w: takarenkaan kehänopeus m/s, sutii: ero maahan 0..1, kasi: aika käsijarrusta
+    kiihtyvyys: 0, sivukiihtyvyys: 0, luistoTaka: 0, luistoEtu: 0, pyora: 0, dsc: true, jarruttaa: false, matka: 0, ratti: 0, le: 0, lt: 0, halu: 0, vaihdettu: 9, w: 0, sutii: 0, kasi: 9, irti: true }; // w: takarenkaan kehänopeus m/s, sutii: ero maahan 0..1, kasi: aika käsijarrusta, irti: jarru on nostettu pysähtymisen jälkeen
 }
 // Käsivaihto: +1 ylös, -1 alas (1 -> R melkein pysähdyksissä). Palauttaa false, jos vaihde ei käy
 export function vaihda(t, suunta) {
@@ -52,13 +52,15 @@ export function askel(t, s, dt, pinta = { pito: 1, vastus: 0 }) {
   const nopeus = D ? 2.6 : 2;
   const herkka = s.herkkyys || 1; t.ohjaus += raja(tavoite - t.ohjaus, -nopeus * herkka * dt, nopeus * herkka * dt);
 
-  // S pysähdyksissä = pakki, W pakilla = jarru
+  // S pysähdyksissä = pakki, W pakilla = jarru. Jarruttamalla pysähtynyt auto jää paikalleen: pakki vaatii uuden painalluksen.
+  if (v > 0.6) t.irti = false; else if (s.jarru < 0.05 && av < 0.3) t.irti = true;
   let kaasu = s.kaasu, jarru = s.jarru;
   const M = !!t.manuaali;
-  if (!M && t.vaihde > 0 && v < 0.4 && jarru > 0.1 && kaasu < 0.1) t.vaihde = -1;
+  if (!M && t.vaihde > 0 && v < 0.4 && t.irti && jarru > 0.1 && kaasu < 0.1) t.vaihde = -1;
   if (!M && t.vaihde < 0 && v > -0.4 && kaasu > 0.1) t.vaihde = 1;
   if (!M && t.vaihde < 0) [kaasu, jarru] = [jarru, kaasu];
   t.jarruttaa = jarru > 0.05;
+  if (kaasu < 0.01 && (av < 1.7 || (!M && t.vaihde < 0))) jarru = Math.max(jarru, 0.13); // ei ryömintää: hidas auto pysähtyy pehmeästi ja jää paikalleen myös mäessä
 
   // Moottori ja vaihteisto
   const suhde = (t.vaihde > 0 ? A.valitys[t.vaihde - 1] : A.pakki) * A.pera;
@@ -85,7 +87,6 @@ export function askel(t, s, dt, pinta = { pito: 1, vastus: 0 }) {
     const kerroin = lukittu ? 1 : 1 + 0.75 * raja(1 - pyoraRpm / muunnin, 0, 1);
     veto = vaanto(t.rpm) * t.turbo * kerroin * suhde * A.hyoty / A.rengas * (D ? 1.45 : 1) * (t.vaihtoAika > 0 ? 0.45 : 1);
   } else if (av > 1) veto = -(18 + t.rpm * 0.012) * suhde / A.rengas * Math.sign(v) * Math.sign(t.vaihde); // moottorijarrutus
-  if (kaasu < 0.01 && jarru < 0.01 && av < 1.7) veto = 520 * raja((1.7 - av) / 1.7, 0, 1); // ryömintä
   veto *= Math.sign(t.vaihde);
 
   // Akselipainot, painonsiirto kiihdyttäessä ja jarruttaessa
@@ -156,7 +157,7 @@ export function askel(t, s, dt, pinta = { pito: 1, vastus: 0 }) {
     const k = v * Math.tan(t.ohjaus) / L, m = (1 - sek) * Math.min(1, dt * 20);
     t.kulma += (k - t.kulma) * m; t.vy += (k * A.taka - t.vy) * m;
   }
-  if (jarru > 0.1 && Math.abs(t.vx) < 0.25) t.vx = 0;
+  if (jarru > 0.1 && kaasu < 0.01 && Math.abs(t.vx) < 0.25) t.vx = t.vy = t.kulma = t.w = 0;
   const tas = Math.min(1, dt * 10);
   t.kiihtyvyys += (ax - t.kiihtyvyys) * tas; t.sivukiihtyvyys += (ay * sek + v * t.kulma * (1 - sek) - t.sivukiihtyvyys) * tas;
   t.luistoEtu = Math.abs(le); t.luistoTaka = Math.max(koko > 2 ? Math.abs(lt) : 0, lyo && !vapaa ? 0.25 : 0, t.sutii * 0.55);
