@@ -8,7 +8,7 @@ export const AUTO = {
   tyhjakaynti: 720, vaihtoYlos: 4400, punainen: 5000, huippu: 250 / 3.6,
   maxOhjaus: 0.61,
   // Säätöpaneelin (saato.js) arvot. Renkaan jäykkyys: takapää on jäykempi, joten auto aliohjaa lievästi ja pysyy vakaana kuten oikea farmari.
-  teho: 1, jarrut: 1, moottorijarru: 1, sivupito: 1, etujayk: 10.5, takajayk: 13.5, kasipito: 0.62, palautus: 1, kulma: 1, teravyys: 0, vakautus: 1, takaveto: 0.6, driftkulma: 0.68, driftteho: 1.45,
+  teho: 1, jarrut: 1, moottorijarru: 1, sivupito: 1, etujayk: 10.5, takajayk: 13.5, kasipito: 0.62, palautus: 1, kulma: 1, teravyys: 0, vakautus: 1, takaveto: 0.6, driftkulma: 0.62, driftpito: 0.42, driftviive: 0.3, driftteho: 1.45,
 };
 // 560 Nm 1500-3000 rpm, 190 kW 4000 rpm
 const VAANTO = [[600, 200], [1000, 340], [1500, 560], [3000, 560], [3500, 512], [4000, 454], [4400, 400], [4900, 270], [5200, 0]];
@@ -27,7 +27,7 @@ const REAGOINTI = 0.22, KIIHOTUS = 0.0021; // REAGOINTI: metriä, joka rengas vi
 
 export function uusiTila(x = 0, z = 0, suunta = 0) {
   return { x, z, suunta, vx: 0, vy: 0, kulma: 0, ohjaus: 0, vaihde: 1, rpm: AUTO.tyhjakaynti, vaihtoAika: 0, turbo: 0,
-    kiihtyvyys: 0, sivukiihtyvyys: 0, luistoTaka: 0, luistoEtu: 0, pyora: 0, dsc: true, jarruttaa: false, matka: 0, ratti: 0, le: 0, lt: 0, halu: 0, vaihdettu: 9, w: 0, sutii: 0, kasi: 9, irti: true }; // w: takarenkaan kehänopeus m/s, sutii: ero maahan 0..1, kasi: aika käsijarrusta, irti: jarru on nostettu pysähtymisen jälkeen
+    kiihtyvyys: 0, sivukiihtyvyys: 0, luistoTaka: 0, luistoEtu: 0, pyora: 0, dsc: true, jarruttaa: false, matka: 0, ratti: 0, le: 0, lt: 0, halu: 0, vaihdettu: 9, w: 0, sutii: 0, kasi: 9, irti: true, bn: 0 }; // w: takarenkaan kehänopeus m/s, sutii: ero maahan 0..1, kasi: aika käsijarrusta, irti: jarru on nostettu pysähtymisen jälkeen
 }
 // Käsivaihto: +1 ylös, -1 alas (1 -> R melkein pysähdyksissä). Palauttaa false, jos vaihde ei käy
 export function vaihda(t, suunta) {
@@ -132,16 +132,18 @@ export function askel(t, s, dt, pinta = { pito: 1, vastus: 0 }) {
   const vastus = A.ilma * v * av + (A.vieri + pinta.vastus) * A.massa * g * suuntaV;
   const co = Math.cos(t.ohjaus), si = Math.sin(t.ohjaus);
   let ax = (Xe * co - Ye * si + Xt - vastus) / A.massa;
-  if (D) ax -= Math.abs(Math.sin(beta)) * Math.max(0, av - 9) * 0.55; // sivuttain liukuva auto hidastuu, vauhti ei karkaa driftissä
+  if (D) ax -= Math.abs(Math.sin(beta)) * Math.max(0, av - 9) * 0.25; // sivuttain liukuva auto hidastuu, vauhti ei karkaa driftissä
   let ay = (Ye * co + Xe * si + Yt) / A.massa;
   let kk = (A.etu * (Ye * co + Xe * si) - A.taka * Yt) / A.hitaus;
-  if (D && av > 4 && (kaasu > 0.1 || s.kasijarru)) { // drift: ohjausnappi valitsee luistokulman, kaasu pitää sen yllä
-    const halu = -s.ohjaus * A.driftkulma * raja((av - 4) / 5, 0, 1);
-    kk += raja((ay / av - (halu - beta) * 2.4 - t.kulma) * 6, -9, 9);
-  } else if (D && koko > 3 && Math.abs(beta) > 0.02) { // kaasu ylhäällä: luisto jatkuu. Nuoli luiston suuntaan pitää sen yllä, irti se laantuu rauhassa, vastaan ohjaten oikenee nopeammin
-    const o = -s.ohjaus * Math.sign(beta), muutos = o > 0.05 ? (Math.sign(beta) * A.driftkulma * 0.85 * o - beta) * 1.2 : -beta * (o < -0.05 ? 2.2 : 0.75) - Math.sign(beta) * 0.05;
-    kk += raja(((ay * Math.cos(beta) - ax * Math.sin(beta)) / koko - muutos - t.kulma) * 9, -16, 16) * raja((koko - 3) / 2, 0, 1);
-  } else if (D && Math.abs(beta) > 0.5) kk += raja((beta * 3 - t.kulma) * 4, -9, 9); // ei pyörähdä ympäri kun kaasu nousee
+  // Drift (mitoitettu Lohjasimulaattorin ajotallenteesta, tallennin/): nuoli valitsee luistokulman, pelkkä kaasu pitää luiston noin 20 asteessa,
+  // ja kulma muuttuu pehmeästi viiveellä. Kaasun nostaminen ei oikaise autoa, vaan luisto laantuu hitaasti. Vastaan ohjaamalla suoristuu tai vaihtaa puolta.
+  if (D && koko > 3 && (av > 4 || Math.abs(beta) > 0.02)) {
+    const o = -s.ohjaus, puoli = Math.sign(beta), b = Math.abs(beta), k = s.kasijarru ? 1 : raja((kaasu - 0.3) / 0.4, 0, 1), luistaa = raja((b - 0.10) / 0.12, 0, 1), kohti = o * puoli > 0.05, vastaan = o * puoli < -0.05;
+    const kaasulla = Math.abs(o) > 0.05 ? o * A.driftkulma * raja((koko - 3) / 5, 0, 1) : puoli * A.driftpito * luistaa, ilman = kohti ? o * A.driftkulma : vastaan ? 0 : puoli * b * 0.88;
+    const halu = kaasulla * k + (kaasu > 0.1 && !kohti && !vastaan ? 0 : ilman) * (1 - k), nopeus = (vastaan ? 1.5 : 2.4) * k + (vastaan ? 2.2 : 1.9) * (1 - k);
+    t.bn += ((halu - beta) * nopeus - t.bn) * Math.min(1, dt / A.driftviive);
+    if (b > 0.02 || kaasu > 0.1 || s.kasijarru) kk += raja(((ay * Math.cos(beta) - ax * Math.sin(beta)) / koko - t.bn - t.kulma) * 9, -16, 16) * raja((koko - 3) / 2, 0, 1);
+  } else t.bn = 0;
   // Luisun hallinta: nuoli valitsee, kuinka paljon perä tulee ulos (enintään ~40 astetta), nuoli irti tai vastaan oikaisee.
   // Ilman käsijarrua puututaan vasta, kun auto on pyörähtämässä ympäri.
   if (vapaa && v > 0 && koko > 4) {

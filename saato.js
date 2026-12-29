@@ -4,7 +4,7 @@ const RYHMAT = [
   ['Pito', [['pito', 'Pito yhteensä', .5, 2.2, .02, ''], ['sivupito', 'Sivupito', .5, 2, .05, 'x'], ['etujayk', 'Etujäykkyys', 5, 22, .5, ''], ['takajayk', 'Takajäykkyys', 5, 26, .5, ''], ['kasipito', 'Käsijarrupito', .25, 1, .01, '']]],
   ['Voima', [['teho', 'Moottorin teho', .3, 4, .05, 'x'], ['huippu', 'Huippunopeus', 100, 400, 10, 'km/h'], ['jarrut', 'Jarrut', .2, 1, .05, 'x'], ['moottorijarru', 'Moottorijarrutus', 0, 4, .1, 'x'], ['ilma', 'Ilmanvastus', .1, 1.5, .05, '']]],
   ['Kori', [['massa', 'Paino', 800, 3000, 10, 'kg'], ['hitaus', 'Kääntöhitaus', 1200, 6000, 100, ''], ['painopiste', 'Painopiste', .1, 1, .02, 'm'], ['takaveto', 'Veto taakse', .2, 1, .05, 'x']]],
-  ['Drift', [['driftteho', 'Teho driftissä', .5, 4, .05, 'x'], ['driftkulma', 'Luistokulma', .2, 1.2, .02, 'rad']]],
+  ['Drift', [['driftteho', 'Teho driftissä', .5, 4, .05, 'x'], ['driftkulma', 'Suurin luisto', .2, 1.2, .02, 'rad'], ['driftpito', 'Luisto kaasulla', 0, .8, .02, 'rad'], ['driftviive', 'Pehmeys', .05, .8, .05, 's']]],
 ];
 const KERROIN = { huippu: 3.6 }, AVAIN = 'jokela-fysiikka';
 export function teeSaato({ AUTO, tila, herkkyys, kentta, aukesi, sulkeutui }) {
