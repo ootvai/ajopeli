@@ -6,7 +6,19 @@ export function teeAanet() {
   let k = null, mestari, suodin, moottori, T = null, P = {}, silm = {}, pankki = null, laji = 'a', kaynnissa = false, hiljaa = false, valmis = false, odottaa = false, viimeIsku = 0, liekki = null, esitys = null;
   let ahto = 0, kuorma = 0, edKaasu = 0, edVaihde = 1, edAika = 0, korkea = -9, vahtiPauke = -9, sisallaNyt = false, vaimNyt = 1, paukkuja = 0;
   const vahv = (v, minne) => { const g = k.createGain(); g.gain.value = v; if (minne) g.connect(minne); return g; };
-  const hae = async tied => k.decodeAudioData(await (await fetch('./aanet/' + tied)).arrayBuffer());
+  // Yksi rikkinäinen tai katkennut lataus ei saa mykistää kaikkea: yritetään kahdesti, sitten tyhjä ääni.
+  const viat = []; const hae = async tied => { for (let i = 0; ; i++) try { const v = await fetch('./aanet/' + tied); if (!v.ok) throw new Error(v.status); return await k.decodeAudioData(await v.arrayBuffer()); } catch (e) { if (i) { viat.push(tied + ' ' + (e?.message || e?.name || e)); return k.createBuffer(1, 2400, 24000); } } };
+  // iPhone vaientaa selaimen äänet äänettömällä, ellei sivu ilmoita soittavansa mediaa. Varmistuksena hiljainen silmukka (vanhat iPhonet ja iPhonen Chrome).
+  let hiljainen = null; const istunto = () => {
+    if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch {} }
+    if (!/iPhone|iPad|iPod/.test(navigator.userAgent)) return;
+    if (!hiljainen) { const d = new DataView(new ArrayBuffer(8044)), T4 = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))); T4(0, 'RIFF'); d.setUint32(4, 8036, true); T4(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); T4(36, 'data'); d.setUint32(40, 8000, true); for (let i = 44; i < 8044; i++) d.setUint8(i, 128); hiljainen = new Audio(URL.createObjectURL(new Blob([d], { type: 'audio/wav' }))); hiljainen.loop = true; hiljainen.setAttribute('playsinline', ''); }
+    if (hiljainen.paused) hiljainen.play().catch(() => {});
+  };
+  // toiseen sovellukseen vaihtaessa peli hiljenee
+  document.addEventListener('visibilitychange', () => { if (!k) return; if (document.hidden) { hiljainen?.pause(); k.suspend().catch(() => {}); } else { k.resume().catch(() => {}); if (hiljainen) hiljainen.play().catch(() => {}); } });
+  // tyhjä ääni suoraan kosketuksesta avaa iPhonen äänet varmasti
+  const avaa = () => { istunto(); if (k.state === 'running') return; k.resume().catch(() => {}); const s = k.createBufferSource(); s.buffer = k.createBuffer(1, 1, 22050); s.connect(k.destination); s.start(0); };
   // Moottori on 15 kierrosluvun sarja, veto ja rullaus erikseen. Kaikissa silmukoissa on yhtä monta työkiertoa ja ne lähtevät yhtä aikaa,
   // joten palotahdit osuvat päällekkäin ja vaihto kierrosluvulta toiselle on saumaton.
   async function lataaPankki(l) {
@@ -15,8 +27,8 @@ export function teeAanet() {
     ulos.gain.setTargetAtTime(1, alku, .05); if (vanha) { vanha.ulos.gain.setTargetAtTime(0, alku, .05); setTimeout(() => { for (const o of vanha.L) o.s.stop(); vanha.ulos.disconnect(); }, 600); }
   }
   async function heraa() {
-    if (k) { if (k.state !== 'running') k.resume().catch(() => {}); return; }
-    k = new (window.AudioContext || window.webkitAudioContext)(); mestari = vahv(hiljaa ? 0 : taso.kaikki); const kato = k.createDynamicsCompressor(); kato.threshold.value = -12; kato.ratio.value = 5; kato.attack.value = .004; kato.release.value = .16; mestari.connect(kato).connect(k.destination);
+    if (k) { avaa(); return; }
+    istunto(); k = new (window.AudioContext || window.webkitAudioContext)(); avaa(); mestari = vahv(hiljaa ? 0 : taso.kaikki); const kato = k.createDynamicsCompressor(); kato.threshold.value = -12; kato.ratio.value = 5; kato.attack.value = .004; kato.release.value = .16; mestari.connect(kato).connect(k.destination);
     for (const n in ryhma0) ryhma[n] = vahv(taso[n] * POHJA[n], mestari);
     suodin = k.createBiquadFilter(); suodin.type = 'lowpass'; suodin.frequency.value = 3000; suodin.Q.value = .5; suodin.connect(ryhma.moottori); moottori = vahv(0, suodin);
     T = await fetch('./aanet/moottori/tiedot.json').then(r => r.json()); await Promise.all([lataaPankki(laji), ...NIMET.map(async n => { P[n] = await hae(n + '.wav'); })]);
@@ -59,6 +71,7 @@ export function teeAanet() {
     isku(v) { const nyt = performance.now(); if (nyt - viimeIsku < 250) return; viimeIsku = nyt; kerran('ovi1', Math.min(1.3, .35 + v * .09), 0, .62); }, ovi(auki) { kerran(auki ? 'ovi0' : 'ovi1', .8); },
     saada(o) { Object.assign(taso, o); if (!k) return; mestari.gain.setTargetAtTime(hiljaa ? 0 : taso.kaikki, k.currentTime, .03); for (const n in ryhma) ryhma[n].gain.setTargetAtTime(taso[n] * POHJA[n], k.currentTime, .03); },
     mykista() { hiljaa = !hiljaa; if (k) mestari.gain.setTargetAtTime(hiljaa ? 0 : taso.kaikki, k.currentTime, .05); return hiljaa; },
-    get tila() { return { valmis, kaynnissa, hiljaa, laji, ahto, kuorma, paukkuja, taso: { ...taso }, voimat: Object.fromEntries(Object.entries(silm).map(([n, o]) => [n, +o.g.gain.value.toFixed(3)])), moottori: moottori?.gain.value }; },
+    get kuvaus() { return !k ? 'ei vielä käynnissä, napauta peliä' : hiljaa ? 'mykistetty' : !valmis ? 'ladataan' : k.state !== 'running' ? `selain pitää ääniä kiinni (${k.state})` : viat.length ? `${viat.length} äänitiedostoa puuttuu: ${viat[0]}` : 'toimii'; },
+    get tila() { return { valmis, viat, kaynnissa, hiljaa, laji, ahto, kuorma, paukkuja, taso: { ...taso }, voimat: Object.fromEntries(Object.entries(silm).map(([n, o]) => [n, +o.g.gain.value.toFixed(3)])), moottori: moottori?.gain.value }; },
     paivita(o) { if (valmis && !esitys) soita(o); } };
 }
