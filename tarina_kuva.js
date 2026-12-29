@@ -44,7 +44,7 @@ function teeTavarat(koti, auto) {
   const pa = purkki.clone(), ka = kassi.clone(); pa.position.set(.36, .62, -.02); ka.position.set(.42, .5, 1); for (const o of [pa, ka]) { o.visible = false; auto.kori.add(o); }
   return { osat, merkit, autossa: { purkki: pa, kassi: ka } };
 }
-const OTOT = [0, 5.2, 8.6, 12, 21.3, 28]; // junakohtauksen kuvakulmien alkuhetket (s)
+const OTOT = [0, 5.2, 8.6, 12, 18.4, 22.3, 28.8]; // junakohtauksen kuvakulmien alkuhetket (s)
 const TYYLI = `.tjuna #oviohje{z-index:3;left:auto;right:24px;bottom:3vh;transform:none}.kosketus.tjuna #ovi{z-index:3;top:auto;left:auto;right:max(16px,env(safe-area-inset-right));bottom:1vh;transform:none;width:110px;height:44px}.tjuna #tpuhe{bottom:13vh!important}.tjuna::before,.tjuna::after{content:'';position:fixed;left:0;right:0;height:11vh;background:#000;z-index:1;pointer-events:none}.tjuna::before{top:0}.tjuna::after{bottom:0}.tarina{position:fixed;left:50%;transform:translateX(-50%);z-index:2;text-align:center}.tarina[hidden]{display:none!important}
 #tvihje{top:14px;padding:8px 16px;border-radius:12px;background:#10161dd0;font-size:18px;font-weight:600;display:flex;align-items:center;gap:10px;width:max-content;max-width:min(560px,60vw);pointer-events:none}#tvihje i{font-style:normal;font-size:26px;line-height:1;color:#ffd21f}#tvihje small{font-size:14px;font-weight:400;opacity:.85;white-space:nowrap}
 #thuom{top:66px;font-size:17px;font-weight:600;color:#ffd21f;text-shadow:0 1px 5px #000;pointer-events:none;width:max-content;max-width:70vw}
@@ -109,8 +109,9 @@ export function teeTarinaKuva({ pa, sc, koti, auto, kuski, tarina, kosketus, toi
       if (tarina.vaihe === 'juna' && tarina.kohtaus) { // otokset: auto saapuu, pysähtyy, kuski, katse kohti junaa, juna ohi, kuski
         const { a, juna: j } = tarina.kohtaus, i = OTOT.findLastIndex(q => a >= q), f = a - OTOT[i], M = (d, sivu, y) => { const q = tarina.rataa(d, sivu); return [q.x - auto.ryhma.position.x, q.y - auto.ryhma.position.y + y, q.z - auto.ryhma.position.z]; }, peh = x => x * x * (3 - 2 * x);
         if (i === 0) return [M(9 - f * .5, 5.5, .9), A(0, .5, .8), 42]; if (i === 1) return [A(4.6 - f * .12, 3.4, 1.5), A(0, 0, .85), 44];
-        if (i === 2 || i === 5) return [A(2.15 - f * .05, .12, 1.2), A(.36, -.3, 1.12), 33];
+        if (i === 2 || i === 6) return [A(2.15 - f * .05, .12, 1.2), A(.36, -.3, 1.12), 33];
         if (i === 3) { const kohti = Math.atan2(13, Math.max(2, j)), k = peh(Math.min(1, f / 2.6)), yaw = (1 - k) * -.55 + k * kohti, pi = (1 - k) * -.38 + k * Math.min(.1, 1.6 / Math.hypot(13, j) + .02); return [A(.3625, -.24, 1.14), A(.3625 + Math.sin(yaw) * 5, -.24 + Math.cos(yaw) * 5, 1.14 + pi * 5), 58 - 16 * k]; }
+        if (i === 4) { const k = f / 3.9, e = k * k * .75 + k * .25; return [M(-1.5 + e * 1.5, 10.5 - e * 9.3, .35 + e * .95 + Math.sin(a * 43) * .02 * k), M(28, 2 * (1 - e), 1.6), 50 - 12 * e]; } // kamera lähestyy rataa junan tullessa, auto jää taakse
         const t_ = Math.sin(a * 47) * .012 + Math.sin(a * 31) * .012; return [A(-4.4, -5.2 + f * .15, 1.9 + t_), A(1.2, 2.2, 1.25 + t_), 52];
       }
       if (tarina.vaihe === 'loppu') return [A(Math.sin(1 + loppuKulma) * 7, Math.cos(1 + loppuKulma) * 7, 2.3), A(0, 0, .8), 50];

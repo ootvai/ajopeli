@@ -1,6 +1,6 @@
 // Tarinan kulku ilman kuvaa ja ääntä, testattavissa Nodessa (testit/tarina.mjs). Piirto: tarina_kuva.js, repliikit: tarina_teksti.js
 // vaihe: soi -> puhelu -> kamat -> katos -> ajo -> perassa -> pysaytys -> juna -> loppu, tai vapaa (ei tarinaa)
-import { teeTormays } from './tormays.js'; import { NIMET, PUHELU, VIESTIT, TOLPPA, KAUPPA, TAULU, LINNEA, JUNA, pysaytys } from './tarina_teksti.js'; import { PUHEET } from './puheet.js';
+import { teeTormays } from './tormays.js'; import { NIMET, PUHELU, VIESTIT, TOLPPA, KAUPPA, TAULU, LINNEA, PILLIT, JUNA, pysaytys } from './tarina_teksti.js'; import { PUHEET } from './puheet.js';
 import { tolppa } from './jokela_piha.js';
 const ero = a => Math.atan2(Math.sin(a), Math.cos(a)), raja = (x, a, b) => Math.max(a, Math.min(b, x));
 export const KEITTIO = { x: 1.55, z: 5.35, suunta: Math.PI }, TAVARAT = { purkki: { x: .42, z: 5.55, nimi: 'purkki' }, kassi: { x: 2.3, z: 3.38, nimi: 'salikassi' } };
@@ -11,7 +11,7 @@ export function teeTarina({ taulupuhe = false, rata, tapahtuma = () => {} }) {
   const kohta = (s, sivu = 0) => { let a = 1, b = R.length - 1; while (a < b) { const m = (a + b) >> 1; if (R[m].s < s) a = m + 1; else b = m; } const p = R[a - 1], q = R[a], l = Math.hypot(q.x - p.x, q.z - p.z) || 1, t = raja((s - p.s) / (q.s - p.s || 1), 0, 1), dx = (q.x - p.x) / l, dz = (q.z - p.z) / l; return { x: p.x + (q.x - p.x) * t - dz * sivu, z: p.z + (q.z - p.z) * t + dx * sivu, suunta: Math.atan2(-dx, -dz) }; };
   // risteykset, joista reitti kääntyy: [matka, suunta] (1 = vasemmalle)
   const kaannokset = []; { for (let s = 30; s < rata.pituus - 6; s += 4) { const d = ero(kohta(Math.min(rata.pituus, s + 14)).suunta - kohta(s - 14).suunta); if (Math.abs(d) > .8) { const e = kaannokset.at(-1); if (e && s - e.s < 30) { if (Math.abs(d) > Math.abs(e.d)) { e.s = s; e.d = d; } } else kaannokset.push({ s, d }); } } }
-  let vaihe = 'vapaa', aika = 0, myohassa = 8, mukana = {}, jono = [], rivi = null, riviAika = 0, sen = null, valinta = null, viestit = [], viesti = null, huom = null, pisin = 0, yliAika = 0, seis = 0, tulos = null, mitattu = null, jalki = [], jalkiN = 0, vihje = '', nuoli = null, kolari = false, nappi = '', vAika = 0, paikka = null, laskuri = 0, mutina = null, tolpalla = false, kaupalla = false, taululla = false, linnealla = false, tahti = 1, tielle = null, kohtaus = null, tormays = null;
+  let vaihe = 'vapaa', aika = 0, myohassa = 8, mukana = {}, jono = [], rivi = null, riviAika = 0, sen = null, valinta = null, viestit = [], viesti = null, huom = null, pisin = 0, yliAika = 0, seis = 0, tulos = null, mitattu = null, jalki = [], jalkiN = 0, vihje = '', nuoli = null, kolari = false, nappi = '', vAika = 0, paikka = null, laskuri = 0, mutina = null, tolpalla = false, kaupalla = false, taululla = false, linnealla = false, huuto = 0, tahti = 1, tielle = null, kohtaus = null, tormays = null;
   const p = { nakyy: false, tila: 'poissa', x: 0, y: 0, z: 0, suunta: 0, v: 0, ohjaus: 0, pyora: 0, s: 0, pillit: false, nousu: 0, ohi: false, vali: 0 }, up = { nakyy: false, x: 0, y: 0, z: 0, suunta: 0, v: 0, polku: [], perilla: false };
   const siirry = v => { vaihe = v; vAika = 0; tapahtuma('vaihe', v); };
   const sano = t => { huom = { t, a: 3 }; };
@@ -19,7 +19,7 @@ export function teeTarina({ taulupuhe = false, rata, tapahtuma = () => {} }) {
   function seuraava() { rivi = null; if (!jono.length) { const f = sen; sen = null; f?.(); return; } const o = jono.shift(); if (o.valinnat) valinta = o.valinnat; else { rivi = { nimi: NIMET[o.k], puhuja: o.k, teksti: o.t }; riviAika = kesto(o.k, o.t); tapahtuma('puhe', o.k + '|' + o.t); } }
   const kesto = (k, t) => { const a = PUHEET[k + '|' + t]?.[1]; return a ? Math.max(1.3, a + .45) : 1.3 + t.length * .055; };
   const poliisiPois = () => { Object.assign(p, { nakyy: false, tila: 'poissa', v: 0, ohjaus: 0, pillit: false, ohi: false }); Object.assign(up, { nakyy: false, perilla: false, polku: [], v: 0 }); jalki = []; jalkiN = 0; paikka = tielle = null; yliAika = seis = 0; };
-  const tyhjaa = () => { tapahtuma('puhe', null); mutina = null; tahti = 1; jono = []; rivi = valinta = sen = viesti = huom = nuoli = null; vihje = nappi = ''; kohtaus = null; };
+  const tyhjaa = () => { tapahtuma('puhe', null); mutina = null; tahti = 1; huuto = 0; jono = []; rivi = valinta = sen = viesti = huom = nuoli = null; vihje = nappi = ''; kohtaus = null; };
   function aloita() { tyhjaa(); poliisiPois(); aika = 0; myohassa = 8; mukana = {}; viestit = VIESTIT.map(v => [...v]); pisin = 0; tulos = mitattu = null; kolari = false; siirry('soi'); }
   function vapaa() { tyhjaa(); poliisiPois(); tulos = mitattu = null;  siirry('vapaa'); }
   // auto takaisin katokseen kesken ajon: poliisi unohtuu, viestit jatkuvat siitä mihin jäätiin
@@ -81,11 +81,12 @@ export function teeTarina({ taulupuhe = false, rata, tapahtuma = () => {} }) {
     const s = raide.kohta + d; let i = 1; while (i < raide.length - 1 && raide[i].s < s) i++; const a = raide[i - 1], b = raide[i], l = b.s - a.s, f = (s - a.s) / l, ux = (b.x - a.x) / l, uz = (b.z - a.z) / l; return { x: a.x + (b.x - a.x) * f - uz * sivu, z: a.z + (b.z - a.z) * f + ux * sivu, y: a.y + (b.y - a.y) * f, suunta: Math.atan2(-ux, -uz) };
   }
   const AJO = 52, VAUHTI = 9, HID = 2.2, JARRU = (AJO - VAUHTI * VAUHTI / 2 / HID) / VAUHTI, SEIS = JARRU + VAUHTI / HID, JV = 28, JOHI = 22.5; // juna on auton kohdalla hetkellä JOHI
+  const PIMEA = [22.25, 26.3]; // ruutu mustaksi juuri ennen kuin juna on kohdalla; sen jälkeen nähdään, että juna vain ajoi ohi
   function junalla(dt, t) {
     vihje = ''; const a = vAika, uusi = !kohtaus; if (uusi) { poliisiPois(); kohtaus = { a: 0, juna: 999, vauhti: 0, puhuttu: 0 }; }
-    const jj = Math.max(0, Math.min(a, SEIS) - JARRU), v = a < JARRU ? VAUHTI : Math.max(0, VAUHTI - HID * jj), q = rataa(-AJO + Math.min(a, JARRU) * VAUHTI + VAUHTI * jj - HID * jj * jj / 2, PAIKKA.sivu); Object.assign(t, { x: q.x, z: q.z, suunta: q.suunta, vx: v, vy: 0, kulma: 0, vaihde: v > 5 ? 2 : 1, parkissa: v < .05 }); kohtaus.a = a; kohtaus.vauhti = v; kohtaus.juna = (JOHI - a) * JV; if (uusi) { t.y = y(t.x, t.z, 1); tapahtuma('leikkaus'); tapahtuma('kohtaus'); }
-    JUNA.forEach((r, i) => { if (kohtaus.puhuttu === i && a > [15.2, 29][i]) { kohtaus.puhuttu++; rivi = { nimi: NIMET.mina, puhuja: 'mina', teksti: r }; riviAika = kesto('mina', r) + .3; tapahtuma('puhe', 'mina|' + r); } });
-    if (junaLoppu || a > 33.4) { const e = rataa(0, PAIKKA.sivu); Object.assign(t, { x: e.x, z: e.z, suunta: e.suunta, vx: 0, parkissa: true }); if (junaLoppu) tapahtuma('leikkaus'); loppu('karajat'); }
+    const jj = Math.max(0, Math.min(a, SEIS) - JARRU), v = a < JARRU ? VAUHTI : Math.max(0, VAUHTI - HID * jj), q = rataa(-AJO + Math.min(a, JARRU) * VAUHTI + VAUHTI * jj - HID * jj * jj / 2, PAIKKA.sivu); Object.assign(t, { x: q.x, z: q.z, suunta: q.suunta, vx: v, vy: 0, kulma: 0, vaihde: v > 5 ? 2 : 1, parkissa: v < .05 }); kohtaus.a = a; kohtaus.vauhti = v; kohtaus.juna = (JOHI - a) * JV; kohtaus.pimea = a > PIMEA[0] && a < PIMEA[1]; if (!kohtaus.sammui && a > SEIS + .7) { kohtaus.sammui = true; tapahtuma('sammuta'); } if (uusi) { t.y = y(t.x, t.z, 1); tapahtuma('leikkaus'); tapahtuma('kohtaus'); }
+    JUNA.forEach((r, i) => { if (kohtaus.puhuttu === i && a > [14.2, 25][i]) { kohtaus.puhuttu++; rivi = { nimi: NIMET.mina, puhuja: 'mina', teksti: r }; riviAika = kesto('mina', r) + .3; tapahtuma('puhe', 'mina|' + r); } });
+    if (junaLoppu || a > 32) { const e = rataa(0, PAIKKA.sivu); Object.assign(t, { x: e.x, z: e.z, suunta: e.suunta, vx: 0, parkissa: true }); if (junaLoppu) tapahtuma('leikkaus'); loppu('karajat'); }
   }
   // ---- poliisi kävelee autoltaan kuskin ikkunalle
   const autosta = (a, sivu, eteen) => { const s = Math.sin(a.suunta), c = Math.cos(a.suunta); return { x: a.x - c * sivu - s * eteen, z: a.z + s * sivu - c * eteen }; };
@@ -130,11 +131,12 @@ export function teeTarina({ taulupuhe = false, rata, tapahtuma = () => {} }) {
       const vali = Math.hypot(t.x - p.x, t.z - p.z), edessa = -(t.x - p.x) * Math.sin(p.suunta) - (t.z - p.z) * Math.cos(p.suunta), sivu = Math.abs((t.x - p.x) * Math.cos(p.suunta) - (t.z - p.z) * Math.sin(p.suunta)); if (edessa < -3) p.ohi = true; const takana = p.ohi && vali > 16;
       const tukossa = edessa > 0 && edessa < 14 && sivu < 1.9; p.v += raja((tukossa ? 0 : vaihe === 'perassa' ? 9 : 12.5) - p.v, -9 * dt, 3 * dt); p.s -= p.v * dt; const q = kohta(p.s, -KAISTA), w = ero(q.suunta + Math.PI); p.x = q.x; p.z = q.z; p.suunta += ero(w - p.suunta) * Math.min(1, dt * 6); p.pyora += p.v * dt / .33; maahan(dt);
       if (vaihe === 'ajo') { // vastaan tullessa mitataan läheltä, ohituksen jälkeen kova kaasu kuuluu kauaskin
-        yliAika = tiella && m > SUORA[0] && v > ra + YLI && (p.ohi || vali < 140) ? yliAika + dt : 0; if (yliAika > (p.ohi ? .8 : .35)) { mitattu = { nopeus: Math.round(v), rajoitus: ra }; p.pillit = true; tapahtuma('pillit'); yliAika = 0; siirry('perassa'); }
+        yliAika = tiella && m > SUORA[0] && v > ra + YLI && (p.ohi || vali < 140) ? yliAika + dt : 0; if (yliAika > (p.ohi ? .8 : .35)) { mitattu = { nopeus: Math.round(v), rajoitus: ra }; p.pillit = true; tapahtuma('pillit'); huuto = .9; yliAika = 0; siirry('perassa'); }
         else if (p.s < SUORA[0] + 4) { if (vali > 250) vastaan(SUORA[1]); else p.v = 0; } }
       else if (takana || vAika > 25 || p.s < SUORA[0] + 4) { p.tila = 'peraan'; let pd = 1e9; jalki.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < pd) { pd = d; jalkiN = i; } }); }
     }
     if (vaihe === 'perassa') {
+      if (huuto && (huuto -= dt) <= 0) { huuto = 0; viesti = null; mutina = { nimi: NIMET.mina, puhuja: 'mina', teksti: PILLIT, a: kesto('mina', PILLIT) + .4 }; tapahtuma('puhe', 'mina|' + PILLIT); } // sireeni ehtii alkaa ensin
       if (mitattu && p.vali < 90 && v > mitattu.nopeus && v < 320) mitattu.nopeus = Math.round(v), mitattu.rajoitus = ra;
       if (p.tila === 'peraan') perassa(t, dt);
       const gx = rata.pysaytys, g = Math.hypot(t.x - gx.x, t.z - gx.z); if (!o.jalan) vihje = paikka.piha ? 'Pysäköi mihin vain Joken grillin pihaan' : m > 2230 && g > 60 ? 'Poliisi perässä. Palaa Joken grillin pihaan' : `Poliisi perässä. Aja Joken grillin pihaan, ${Math.round(g / 10) * 10} m`;
