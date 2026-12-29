@@ -114,7 +114,7 @@ export function askel(t, s, dt, pinta = { pito: 1, vastus: 0 }) {
   Xe = raja(Xe, -Pe * 0.97, Pe * 0.97);
   const lyo = Math.abs(Xt) > Pt; Xt = raja(Xt, -Pt, Pt);
   let Ye = -sivu * rengasvoima(le, D ? 11 : A.etujayk) * Math.sqrt(Math.max(0, Pe * Pe - Xe * Xe));
-  let Yt = -sivu * rengasvoima(lt, D ? 11 : A.takajayk) * Math.sqrt(Math.max(Pt * Pt * (D ? 0.3 : lyo || s.kasijarru ? 0.12 : 0.04), Pt * Pt - Xt * Xt)) * (D && kaasu > 0.1 ? 0.8 : 1);
+  let Yt = -sivu * rengasvoima(lt, D ? 11 : A.takajayk) * Math.sqrt(Math.max(Pt * Pt * (D ? 0.3 : lyo || s.kasijarru ? 0.12 : 0.04), Pt * Pt - Xt * Xt)) * (D && (kaasu > 0.1 || Math.abs(beta) > 0.1) ? 0.8 : 1);
 
   // Takarenkaiden oma pyöriminen: moottori pyörittää, käsijarru lukitsee, ja pito jakautuu pitkittäisen ja sivuttaisen luiston kesken
   if (vapaa && !(s.kasijarru && koko < 1.5)) {
@@ -138,6 +138,9 @@ export function askel(t, s, dt, pinta = { pito: 1, vastus: 0 }) {
   if (D && av > 4 && (kaasu > 0.1 || s.kasijarru)) { // drift: ohjausnappi valitsee luistokulman, kaasu pitää sen yllä
     const halu = -s.ohjaus * A.driftkulma * raja((av - 4) / 5, 0, 1);
     kk += raja((ay / av - (halu - beta) * 2.4 - t.kulma) * 6, -9, 9);
+  } else if (D && koko > 3 && Math.abs(beta) > 0.02) { // kaasu ylhäällä: luisto jatkuu. Nuoli luiston suuntaan pitää sen yllä, irti se laantuu rauhassa, vastaan ohjaten oikenee nopeammin
+    const o = -s.ohjaus * Math.sign(beta), muutos = o > 0.05 ? (Math.sign(beta) * A.driftkulma * 0.85 * o - beta) * 1.2 : -beta * (o < -0.05 ? 2.2 : 0.75) - Math.sign(beta) * 0.05;
+    kk += raja(((ay * Math.cos(beta) - ax * Math.sin(beta)) / koko - muutos - t.kulma) * 9, -16, 16) * raja((koko - 3) / 2, 0, 1);
   } else if (D && Math.abs(beta) > 0.5) kk += raja((beta * 3 - t.kulma) * 4, -9, 9); // ei pyörähdä ympäri kun kaasu nousee
   // Luisun hallinta: nuoli valitsee, kuinka paljon perä tulee ulos (enintään ~40 astetta), nuoli irti tai vastaan oikaisee.
   // Ilman käsijarrua puututaan vasta, kun auto on pyörähtämässä ympäri.
