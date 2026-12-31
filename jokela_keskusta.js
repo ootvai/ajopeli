@@ -9,8 +9,9 @@ const ROSKIKSET = [[199.3, -591.2], [250, -673.6], [325.2, -713.8], [439.4, -737
 const TELINEET = [[296.4, -774.6, .53, 7], [300, -773.4, -1.1, 4], [415.6, -775.6, .79, 9], [437.6, -751.8, .79, 14], [254.6, -674.8, -.47, 5]];     // pyörätelineet: x, z, suunta, paikkoja
 const RUUKUT = [[217.5, -684], [227.4, -688.8], [237, -693.7], [258, -677], [272, -684]], KARRYT = [333.4, -762.6, -.5];
 const VIITAT = [[356.6, -734.2, 1.9, 2.9, [10, 11]], [395, -777.4, 1.9, 2.6, [10]], [405.6, -760.6, 1.7, 2.1, [11]]];
+export const PATSAS = { x: 390, z: -774, suunta: Math.atan2(-24, 29), koko: 1.9 }; // Herra Dippi, vastapäätä Keskustietä: tarinan reitti ajaa suoraan kohti
 export const pylvaat = [...VIITAT.map(([x, z]) => ({ x, z, r: .1 })), ...ROSKIKSET.map(([x, z]) => ({ x, z, r: .28 })), ...RUUKUT.map(([x, z]) => ({ x, z, r: .55 })), { x: HINTA[0], z: HINTA[1], r: .45 }];
-export const esteet = [...PUMPUT.map(p => ({ laji: 'pumppu', korkeus: 1.7, monikulmio: suorak(...p, HUOLTO[2], 3.2, 1.1) })), ...PENKIT.map(([x, z, k]) => ({ laji: 'penkki', korkeus: .8, monikulmio: suorak(x, z, k, 1.8, .55) })), ...TELINEET.map(([x, z, k, n]) => ({ laji: 'teline', korkeus: 1, monikulmio: suorak(x, z, k, n * .62, .9) })), { laji: 'karryt', korkeus: 2.2, monikulmio: suorak(...KARRYT, 5, 2.4) }];
+export const esteet = [{ laji: 'patsas', korkeus: 5.2, monikulmio: suorak(PATSAS.x, PATSAS.z, -PATSAS.suunta, .98 * PATSAS.koko, .92 * PATSAS.koko) }, ...PUMPUT.map(p => ({ laji: 'pumppu', korkeus: 1.7, monikulmio: suorak(...p, HUOLTO[2], 3.2, 1.1) })), ...PENKIT.map(([x, z, k]) => ({ laji: 'penkki', korkeus: .8, monikulmio: suorak(x, z, k, 1.8, .55) })), ...TELINEET.map(([x, z, k, n]) => ({ laji: 'teline', korkeus: 1, monikulmio: suorak(x, z, k, n * .62, .9) })), { laji: 'karryt', korkeus: 2.2, monikulmio: suorak(...KARRYT, 5, 2.4) }];
 
 export function rakenna(g, h, { vh, K, maa, kyltit, laituriY, korkeus, siltaLev }) {
   const TER = vh(0x8f9494), VAL = vh(0xd4d2ca), TUM = vh(0x2a2c2f), BET = vh(0x8d8a84), PUU = vh(0x7a5a3c), PUN = vh(0x9c2b23), SIN = vh(0x24425f), LASI = vh(0x5f7078);
