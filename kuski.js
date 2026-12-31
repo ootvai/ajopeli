@@ -63,7 +63,20 @@ export async function lataaKuski(auto) {
   const H = new Asento(Kv.L); // hyppyasento: polvet koukussa, kädet irti kyljistä
   for (const [p, s] of [['l', 1], ['r', -1]]) { H.raaja('upperleg_' + p, 'lowerleg_' + p, 'foot_' + p, H.paikka('foot_' + p).add(V(0, p === 'l' ? 26 : 14, p === 'l' ? 14 : -20)), V(0, 0, 1)); H.aseta('shoulder_' + p, akselista(Z, -s * .15)); H.raaja('upperarm_' + p, 'lowerarm_' + p, 'hand_' + p, H.paikka('upperarm_' + p).add(V(s * 22, -34, p === 'l' ? -8 : 20)), V(s * .5, -.2, -1)); }
   let lepo = 1, ilma = 0; const tila = uusiLiike();
-  return { ulko, tila, nollaa() { lepo = 1; },
+  // jättikäsi: oikea käsi venyy pisteeseen o.ranne ja koura kasvaa o.koko-kertaiseksi. o.w = 0 riippuu kyljellä, 1 kurkottaa. null palauttaa ennalleen
+  const J = new Asento(Kv.L), KL = Object.keys(Kv.L).filter(n => /^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb).*_r$/.test(n)), LUU = n => Kv.L[n].b, MW = new THREE.Matrix4(), ku = [V(), V(), V()]; let jattina = false;
+  function jatti(o) {
+    const ola = LUU('upperarm_r'), ran = LUU('hand_r'); if (!o) { if (jattina) { jattina = false; ola.scale.set(1, 1, 1); ran.matrixAutoUpdate = true; ran.updateMatrix(); } return; } jattina = true;
+    const kaanna = ulko.quaternion.clone().invert(), T = o.ranne.clone().sub(ulko.position).applyQuaternion(kaanna).multiplyScalar(100), Fm = o.sormet.clone().applyQuaternion(kaanna), Nm = o.kammen.clone().applyQuaternion(kaanna), L = Kv.L;
+    J.d = { ...S.d }; const u = T.clone().sub(J.paikka('upperarm_r')), pituus = L.upperarm_r.p.distanceTo(L.lowerarm_r.p) + L.lowerarm_r.p.distanceTo(L.hand_r.p), veny = u.length() / pituus; u.normalize(); const nap = V(-.4, -1, -.2), sar = nap.addScaledVector(u, -nap.dot(u)).normalize().cross(u).normalize(), r1 = L.lowerarm_r.p.clone().sub(L.upperarm_r.p).normalize(), r2 = L.hand_r.p.clone().sub(L.lowerarm_r.p).normalize(), sar0 = V(0, 1, 0);
+    J.kokonais('upperarm_r', kehys(r1, sar0, u, sar)); J.kokonais('lowerarm_r', kehys(r2, sar0, u, sar)); J.kasi('r', Fm, Nm, [.12, .1, .08], [[V(0, 0, -1), .1]]);
+    for (const n of KL) { const l = L[n], q = l.vq.clone(); if (J.d[n]) q.multiply(J.d[n]); l.b.quaternion.slerp(q.multiply(l.q), o.w); }
+    const ak = LUU('lowerarm_r').position, pit = 1 + (veny - 1) * o.w, pak = 1 + (o.koko - 1) * .42, m = Math.max(Math.abs(ak.x), Math.abs(ak.y), Math.abs(ak.z)); ola.scale.set(Math.abs(ak.x) === m ? pit : pak, Math.abs(ak.y) === m ? pit : pak, Math.abs(ak.z) === m ? pit : pak);
+    // koura ei peri käsivarren venytystä: sen paikka tulee ranteesta, kierto luista ja koko suoraan
+    ran.matrixAutoUpdate = true; ulko.updateMatrixWorld(true); const isa = ran.parent, p = V().setFromMatrixPosition(ran.matrixWorld); isa.matrixWorld.extractBasis(...ku); ku[0].normalize(); ku[1].addScaledVector(ku[0], -ku[1].dot(ku[0])).normalize(); ku[2].crossVectors(ku[0], ku[1]);
+    const q = Q().setFromRotationMatrix(MW.makeBasis(...ku)).multiply(ran.quaternion), k = .01 * o.koko; ran.matrixAutoUpdate = false; ran.matrix.compose(p, q, V(k, k, k)).premultiply(MW.copy(isa.matrixWorld).invert()); ran.updateMatrixWorld(true);
+  }
+  return { ulko, tila, jatti, nollaa() { lepo = 1; },
     // esine päähän, mitat mallin omissa akseleissa senttimetreinä: x vasemmalle, y ylös, z eteen
     paahan(o, y, z) { const h = Kv.L.head, k = h.q.clone().invert(); o.position.set(0, y, z).applyQuaternion(k); o.quaternion.copy(k); h.b.add(o); },
     paivita(dt) { ulko.position.set(tila.x, tila.y, tila.z); ulko.rotation.y = tila.suunta + Math.PI; const l = 1 - Math.min(1, Math.abs(tila.v) / .7); lepo += (l - lepo) * Math.min(1, dt * 9); const n = Math.abs(tila.v); mix.update(dt * Math.sign(tila.v) * Math.min(3, n < 1.6 ? n / 1.32 : 1.21 + (n - 1.6) * .42) * (tila.ilmassa ? .15 : 1)); if (lepo > .01) S.luille(lepo); ilma += ((tila.ilmassa ? 1 : 0) - ilma) * Math.min(1, dt * 11); if (ilma > .01) H.luille(Math.min(.97, ilma)); } }; }
@@ -75,5 +88,5 @@ export async function lataaKuski(auto) {
     nayta(n) { ulko.visible = n; },
     // kaanto yli 1 = kääntyy nopeammin kohti kameran suuntaa; este(x, z) palauttaa korjatun paikan
     kavele(eteen, kaanto, juoksu, dt, este, hyppy = false, toive) { liiku(tila, { eteen, kaanto, juoksu, hyppy, toive }, dt, este); },
-    paivita: oma.paivita };
+    paivita: oma.paivita, jatti: oma.jatti };
 }

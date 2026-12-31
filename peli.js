@@ -85,12 +85,12 @@ function napit() { $('kaasu').textContent = jalan ? 'Eteen' : 'Kaasu'; $('jarru'
 const pihaovi = () => rata.koti ?? { x: rata.alku.x - 7, z: rata.alku.z + 5, suunta: rata.alku.suunta - .9 };
 function kotiin(ovelta) { if (!jalan) ulos(); sisalla = true; koti.sc.add(kuski.ulko); const a = ovelta ? { x: .35, z: koti.ovet.ovi_ulko.z, suunta: -Math.PI / 2 } : tarina.kaynnissa ? KEITTIO : koti.alku; kuski.ulos(a.x, a.z, a.suunta); kat.yaw = a.suunta; kat.pitch = .08; musta = 1; napit(); }
 function pihalle() { sisalla = false; sc.add(kuski.ulko); const o = pihaovi(); kuski.ulos(o.x, o.z, o.suunta); kat.yaw = o.suunta; kat.pitch = .12; kuski.tila.y = maa(o.x, o.z); kuski.nayta(true); kp.set(0, 0, 0); musta = 1; aanet.ovi(true); napit(); }
-const patsas = teePatsas({ rata, aani: () => aanet.isku(.5) }), patsaalla = () => jalan && !sisalla && !kenttatila && patsas.lahella(kuski.tila);
+const patsas = teePatsas({ rata, aani: l => { if (l === 'lapsy') aanet.isku(.5); } }), patsaalla = () => jalan && !sisalla && !kenttatila && !patsas.kaynnissa && patsas.lahella(kuski.tila);
 const kotiovella = () => { const o = pihaovi(); return Math.hypot(o.x - kuski.tila.x, o.z - kuski.tila.z) < 1.5; };
 function sisaan() { jalan = false; kat.yaw = kat.pitch = 0; kuski.sisaan(); aanet.ovi(false); aanet.kaynnista(); kp.set(0, 0, 0); musta = 1; document.body.classList.remove('jalan'); napit(); }
 const oviLahella = () => { const p = ovella(); return Math.hypot(p.x - kuski.tila.x, p.z - kuski.tila.z) < 1.6; };
 const tarinaAlusta = () => { if (kenttatila) kentalle(false); tarina.vapaa(); if (sisalla) { sisalla = false; sc.add(kuski.ulko); } alkuun(); tarina.aloita(); kotiin(false); }, tarinaValitse = i => { if (tarina.vaihe !== 'loppu') return tarina.valitse(i); if (i) { tarina.vapaa(); aanet.kaynnista(); } else tarinaAlusta(); return true; };
-const oviNappi = () => { if (tarina.toimi() || sisalla) return; if (jalan) { if (oviLahella()) sisaan(); else if (patsaalla()) { const h = kuski.tila; if (!h.ilmassa) { h.ilmassa = true; h.nousuV = 5.2; } patsas.taputa(); } else if (kotiovella()) { aanet.ovi(true); kotiin(true); } } else if (Math.abs(t.vx) < 1) ulos(); };
+const oviNappi = () => { if (tarina.toimi() || sisalla) return; if (jalan) { if (oviLahella()) sisaan(); else if (patsaalla()) { if (!kuski.tila.ilmassa) patsas.taputa(kuski.tila); } else if (kotiovella()) { aanet.ovi(true); kotiin(true); } } else if (Math.abs(t.vx) < 1) ulos(); };
 const kavelyeste = (x, z) => { let p = este(x, z); p = tormays.pois(p.x, p.z, .26); return { ...p, y: maa(p.x, p.z, (kuski.tila.y || 0) + .5) }; };
 // kävelijä ei mene auton läpi
 function este(x, z) { const s = Math.sin(t.suunta), c = Math.cos(t.suunta), dx = x - t.x, dz = z - t.z; let a = dx * c - dz * s, b = dx * s + dz * c; const la = 1.16, lb = 2.55; if (Math.abs(a) < la && Math.abs(b) < lb) { if (la - Math.abs(a) < lb - Math.abs(b)) a = Math.sign(a) * la; else b = Math.sign(b) * lb; return { x: t.x + a * c + b * s, z: t.z - a * s + b * c }; } return { x, z }; }
@@ -132,7 +132,8 @@ function simuloi(dt) {
       const e = jatkaa || k - j, sivu = kosketus ? 0 : o; if (kosketus && o) { kat.yaw += o * dt * 2.3; } ee = e || sivu ? 1 : 0; kk = 0;
       if (ee) { toive = kat.yaw + Math.atan2(sivu, e); let d = toive - kuski.tila.suunta; d = Math.atan2(Math.sin(d), Math.cos(d)); kk = Math.max(-4, Math.min(4, d * 5)); }
     }
-    kuski.kavele(ee, kk ?? 0, q.juoksu ?? (on('ShiftLeft', 'ShiftRight') || ((nappi.kaasu || jatkaa) && !sisalla)), dt, sisalla ? (x, z) => tarina.kotieste(koti.este(x, z)) : kavelyeste, q.hyppy ?? !!(on('Space') || nappi.hyppy || ohjain.kasi), toive); if (sisalla && koti.ulkona(kuski.tila.x)) pihalle(); Object.assign(syote, { kaasu: 0, jarru: 0, ohjaus: 0, kasijarru: true }); }
+    if (patsas.kaynnissa) { ee = kk = 0; toive = undefined; } // taputtaja seisoo paikallaan
+    kuski.kavele(ee, kk ?? 0, q.juoksu ?? (on('ShiftLeft', 'ShiftRight') || ((nappi.kaasu || jatkaa) && !sisalla)), dt, sisalla ? (x, z) => tarina.kotieste(koti.este(x, z)) : kavelyeste, !patsas.kaynnissa && (q.hyppy ?? !!(on('Space') || nappi.hyppy || ohjain.kasi)), toive); if (sisalla && koti.ulkona(kuski.tila.x)) pihalle(); Object.assign(syote, { kaasu: 0, jarru: 0, ohjaus: 0, kasijarru: true }); }
   const ohj = pakko && !jalan && !tarina.lukossa && !tarina.ajaaItse ? { ...syote, ...pakko } : syote; askel(t, ohj, dt, (rata.tiella ? !rata.tiella(t.x, t.z, t.y + .5) : rata.etaisyys(t.x, t.z) > 4.6) ? { pito: .72 * AS.pito / 100, vastus: .055 } : { pito: (t.drift ? .95 : 1.08) * AS.pito / 100, vastus: 0 });
   if (t.jarruttaa && !jalan && Math.abs(t.vx) > .3) { // tehokkaammat jarrut: hidastaa yli renkaiden pidon, ohjaus säilyy ennallaan
     const j = t.vaihde < 0 && !t.manuaali ? ohj.kaasu : ohj.jarru, h = 9.8 * (AS.jarrut / 100 - 1) * j * (kovalla() ? 1 : .6) * dt; t.vx -= Math.sign(t.vx) * Math.min(h, Math.abs(t.vx) - .2); }
@@ -159,7 +160,7 @@ const zoomi = { v: 0, k: 0, fov: 0, laji: '', p: new THREE.Vector3(), kam: null,
 function piirra(dt) {
   kat.lepo += dt; if (!jalan && kat.lepo > 1.6 && Math.abs(t.vx) > 2.5) { const k = 1 - Math.exp(-dt * 2.6); kat.yaw -= kat.yaw * k; kat.pitch -= kat.pitch * k; } // ajaessa katse palaa itsestään eteen
   tarinaKuva.paivita(dt, sisalla); if (sisalla) return piirraKoti(dt);
-  kuski.ohjaa(auto.ratti.rotation.z); if (jalan) kuski.paivita(dt); kuski.paa(!tarinaKuva.silmista && !(kamera === 2 && !jalan && !window.peli?.vapaa && !tarina.lukossa));
+  patsas.paivita(dt, kam); kuski.ohjaa(auto.ratti.rotation.z); if (jalan) kuski.paivita(dt); kuski.paa(!tarinaKuva.silmista && !(kamera === 2 && !jalan && !window.peli?.vapaa && !tarina.lukossa));
   auto.paivita(t, dt); auto.ryhma.updateMatrixWorld(true);
   const vapaa = window.peli?.vapaa || (jalan ? null : tarinaKuva.kamera(t));
   if (vapaa) { if (jalan) kuski.nayta(true); kam.position.set(...vapaa[0]).add(auto.ryhma.position); kam.lookAt(v2.set(...vapaa[1]).add(auto.ryhma.position)); }
@@ -175,9 +176,9 @@ function piirra(dt) {
     const [p, q] = kamera === 1 ? [[0, 1.22, -.72], [0, .95, -14]] : [[-.3625, 1.125, .24], [-.33, .30, -5]];
     kam.position.copy(auto.kori.localToWorld(v1.set(...p))); kam.lookAt(auto.kori.localToWorld(v2.set(...q))); kam.rotateOnWorldAxis(YLOS, Math.max(-2.3, Math.min(2.3, kat.yaw))); kam.rotateX(-Math.max(-.6, Math.min(.7, kat.pitch)));
   }
-  if (!vapaa) zoomaa(dt); const fov = vapaa ? vapaa[2] || 45 : ((kamera === 2 ? 62 : 55) + Math.min(14, Math.abs(t.vx) * .2)) * AS.nakokentta / 100 * (1 - zoomi.k) + (zoomi.fov || 0) * zoomi.k; if (Math.abs(kam.fov - fov) > .05) { kam.fov = fov; kam.updateProjectionMatrix(); }
+  kuski.jatti(jalan ? patsas.kasi : null); if (!vapaa) { zoomaa(dt); if (jalan) { patsas.kameraksi(kam, dt); if (patsas.kaynnissa) kuski.nayta(true); } } const fov = vapaa ? vapaa[2] || 45 : ((kamera === 2 ? 62 : 55) + Math.min(14, Math.abs(t.vx) * .2)) * AS.nakokentta / 100 * (1 - zoomi.k) + (zoomi.fov || 0) * zoomi.k; if (Math.abs(kam.fov - fov) > .05) { kam.fov = fov; kam.updateProjectionMatrix(); }
   taivas.position.copy(kam.position); { const e = VA * .55, ru = VA * 2 / VK * 4, f = jalan ? { x: kuski.tila.x, z: kuski.tila.z, suunta: kat.yaw } : t, tx = Math.round((f.x - Math.sin(f.suunta) * e) / ru) * ru, tz = Math.round((f.z - Math.cos(f.suunta) * e) / ru) * ru, ty = maa(tx, tz); aurinko.target.position.set(tx, ty, tz); aurinko.position.set(tx, ty, tz).addScaledVector(AURINKO, 130); }
-  patsas.paivita(dt, kam); const km = Math.round(Math.abs(t.vx) * 3.6), ra = rata.rajoitus?.(t.x, t.z) || 0;
+  const km = Math.round(Math.abs(t.vx) * 3.6), ra = rata.rajoitus?.(t.x, t.z) || 0;
   if (tarina.kohtaus?.pimea) musta = 1.4; musta = Math.max(0, musta - dt * 2.2); dom('musta', 'opacity', Math.min(1, musta * 1.4));
   { const v = tarina.ruutu.toiminto || (tarina.autossaPysyy ? '' : jalan ? oviLahella() ? 'Autoon' : patsaalla() ? 'Taputa vatsaa' : kotiovella() ? 'Kotiin' : '' : km < 3 ? 'Ulos' : ''); dom('ovi', 'textContent', v); dom('ovi', '.nakyy', !!v); dom('oviohje', 'textContent', v && 'F  ' + (v === 'Ulos' ? 'ulos autosta' : v.toLowerCase())); }
   aanet.paivita({ rpm: t.rpm, kaasu: pakko?.kaasu ?? syote.kaasu, nopeus: Math.hypot(t.vx, t.vy), luisto: luisto(), asfaltti: kovalla(), vaihde: t.vaihde, vaihtaa: t.vaihtoAika > 0, sisalla: !jalan && kamera === 2, etaisyys: kam.position.distanceTo(auto.ryhma.position) * .35 });
